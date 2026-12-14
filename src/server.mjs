@@ -14,7 +14,9 @@ import {
 import { searchStations, getSeatAvailability, getTrainFare } from './railwayClient.mjs';
 import { WatcherManager } from './watchers.mjs';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const __dirname = import.meta.url
+  ? path.dirname(fileURLToPath(import.meta.url))
+  : path.join(process.cwd(), 'src');
 const PUBLIC_DIR = path.resolve(__dirname, '../public');
 const PUBLIC_INDEX = path.join(PUBLIC_DIR, 'index.html');
 const IMAGES_DIR = path.join(PUBLIC_DIR, 'images');
@@ -382,7 +384,10 @@ export function createAppServer(config = loadConfig(), deps = {}) {
   return server;
 }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isMain =
+  Boolean(import.meta.url) &&
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const config = loadConfig();
   const server = createAppServer(config);
