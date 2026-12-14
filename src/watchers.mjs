@@ -16,9 +16,10 @@ export class WatcherManager {
   constructor(config, options = {}) {
     this.config = config;
     this.deps = options.deps ?? {};
-    const defaultStore = process.env.VERCEL
-      ? path.join(os.tmpdir(), 'railpulse-data', 'watchers.json')
-      : path.join(path.dirname(config.outboxDir), 'data', 'watchers.json');
+    const defaultStore =
+      process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME
+        ? path.join(os.tmpdir(), 'railpulse-data', 'watchers.json')
+        : path.join(path.dirname(config.outboxDir), 'data', 'watchers.json');
     this.storePath = options.storePath ?? defaultStore;
     this.watchers = this.#load();
     this.timers = new Map();

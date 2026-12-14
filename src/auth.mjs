@@ -11,9 +11,10 @@ const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
  */
 export class AuthManager {
   constructor(options = {}) {
-    const defaultDir = process.env.VERCEL
-      ? path.join(os.tmpdir(), 'railpulse-data')
-      : path.join(process.cwd(), 'data');
+    const defaultDir =
+      process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME
+        ? path.join(os.tmpdir(), 'railpulse-data')
+        : path.join(process.cwd(), 'data');
     const dataDir = options.dataDir ?? defaultDir;
     this.usersPath = options.usersPath ?? path.join(dataDir, 'users.json');
     this.secretPath = options.secretPath ?? path.join(dataDir, '.session-secret');
