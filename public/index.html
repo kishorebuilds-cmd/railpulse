@@ -1,0 +1,3318 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RailPulse — Live Train Status & Alerts</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      /* Clean light neutral ramp */
+      --bg: #f7f9f8;
+      --surface: #ffffff;
+      --surface-muted: #f2f5f3;
+      --surface-passed: #f2fbf4;
+      --border: #e2e8e4;
+      --border-strong: #cdd7d0;
+      --text: #111827;
+      --text-secondary: #4b5563;
+      --text-muted: #6b7280;
+
+      /* Single railway green accent (from reference) */
+      --green: #2f8f3d;
+      --green-hover: #267732;
+      --green-soft: #eaf7ec;
+      --green-line: #16a34a;
+
+      /* Semantic markers for live timeline */
+      --blue: #2563eb;
+      --blue-soft: #eff6ff;
+      --red: #dc2626;
+      --red-soft: #fef2f2;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+
+      --r-panel: 16px;
+      --r-card: 12px;
+      --r-control: 8px;
+      --r-tag: 6px;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hidden { display: none !important; }
+
+    .icon {
+      width: 18px;
+      height: 18px;
+      flex: 0 0 18px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .icon-sm { width: 15px; height: 15px; flex: 0 0 15px; }
+
+    :focus-visible {
+      outline: 2px solid var(--green);
+      outline-offset: 2px;
+    }
+
+    /* Top Bar */
+    .topbar {
+      background-color: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      height: 64px;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text);
+      text-decoration: none;
+    }
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      background-color: var(--green);
+      color: #ffffff;
+      display: grid;
+      place-items: center;
+    }
+
+    .nav-tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .nav-tab {
+      height: 36px;
+      padding: 0 12px;
+      border-radius: var(--r-control);
+      border: 1px solid transparent;
+      background-color: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 140ms var(--ease), color 140ms var(--ease);
+    }
+    .nav-tab:hover { background-color: var(--surface-muted); color: var(--text); }
+    .nav-tab.active {
+      background-color: var(--green-soft);
+      color: var(--green);
+    }
+
+    .user-area {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .user-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+    .avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      background-color: var(--green-soft);
+      color: var(--green);
+      font-weight: 600;
+      font-size: 12px;
+      display: grid;
+      place-items: center;
+    }
+
+    @media (max-width: 820px) {
+      .topbar-inner { height: auto; padding: 12px 16px; flex-wrap: wrap; }
+      .user-email-text { display: none; }
+    }
+
+    /* Main Containers */
+    .page-wrap {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 36px 24px 64px;
+    }
+    @media (max-width: 640px) { .page-wrap { padding: 24px 16px 48px; } }
+
+    /* Centered Hero Header (matches reference Screenshot 1) */
+    .center-hero {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+    .mode-switch-wrap {
+      display: flex;
+      justify-content: center;
+      margin: 0 auto 18px;
+    }
+    .mode-switch {
+      display: inline-flex;
+      gap: 4px;
+      padding: 4px;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+    }
+    .mode-btn {
+      height: 36px;
+      padding: 0 16px;
+      border: 0;
+      border-radius: var(--r-control);
+      background-color: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 140ms var(--ease), color 140ms var(--ease);
+    }
+    .mode-btn:hover { background-color: var(--surface-muted); color: var(--text); }
+    .mode-btn.active {
+      background-color: var(--green-soft);
+      color: var(--green);
+      font-weight: 600;
+    }
+    .back-results-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 22px 0 0;
+      padding: 10px 14px;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+    }
+    .back-link-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: var(--r-control);
+      border: 1px solid var(--border-strong);
+      background-color: var(--surface);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .back-link-btn:hover { background-color: var(--green-soft); color: var(--green); border-color: #bbf7d0; }
+    .btn-track-live {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 36px;
+      padding: 0 14px;
+      border: 1px solid #267332;
+      border-radius: var(--r-control);
+      background-color: var(--green);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      flex: 0 0 auto;
+      cursor: pointer;
+      box-shadow: 0 1px 2px rgba(47, 143, 61, 0.24);
+      transition: background-color 140ms var(--ease);
+    }
+    .btn-track-live:hover:not(:disabled) { background-color: var(--green-hover); }
+    .btn-track-live:disabled { opacity: 0.7; cursor: wait; }
+    .link-inline {
+      border: 0;
+      padding: 0;
+      background-color: transparent;
+      color: var(--green);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+    .link-inline:hover { color: var(--green-hover); }
+    .hero-green-title {
+      margin: 0 0 6px;
+      font-size: clamp(28px, 3.6vw, 38px);
+      line-height: 1.15;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--green);
+    }
+    .hero-sub {
+      margin: 0;
+      font-size: 15px;
+      color: var(--text);
+      font-weight: 400;
+    }
+    .hero-sub-muted {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    /* Unified Horizontal Search Bar (matches Screenshot 1) */
+    .search-shell {
+      position: relative;
+      display: flex;
+      align-items: stretch;
+      background-color: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--r-card);
+      box-shadow: 0 4px 16px rgba(17, 24, 39, 0.05);
+      max-width: 980px;
+      margin: 0 auto;
+    }
+    .search-segment {
+      position: relative;
+      flex: 1 1 0;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 18px;
+      border-right: 1px solid var(--border);
+      background-color: var(--surface);
+    }
+    .search-segment:first-child { border-radius: 11px 0 0 11px; }
+    .search-segment.compact { flex: 0 0 214px; }
+    .search-segment .icon { color: var(--green); }
+    .search-segment .icon.neutral { color: var(--text-secondary); }
+    .seg-field {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .seg-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.2;
+      margin-bottom: 2px;
+    }
+    .seg-input, .seg-select {
+      width: 100%;
+      border: 0;
+      padding: 0;
+      margin: 0;
+      background-color: transparent;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 500;
+      outline: none;
+    }
+    .seg-input::placeholder { color: var(--text-muted); font-weight: 400; }
+
+    .swap-btn {
+      position: absolute;
+      top: 50%;
+      left: 0;
+      transform: translate(-50%, -50%);
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 1px solid var(--border-strong);
+      background-color: var(--surface);
+      color: var(--text-secondary);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      z-index: 2;
+      transition: border-color 140ms var(--ease), color 140ms var(--ease);
+    }
+    .swap-btn:hover { border-color: var(--green); color: var(--green); }
+    .swap-anchor { position: relative; width: 0; flex: 0 0 0; }
+
+    .search-submit {
+      flex: 0 0 160px;
+      border: 0;
+      border-radius: 0 11px 11px 0;
+      background-color: var(--green);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      transition: background-color 140ms var(--ease);
+    }
+    .search-submit:hover:not(:disabled) { background-color: var(--green-hover); }
+    .search-submit:disabled { opacity: 0.65; cursor: wait; }
+
+    /* Station Autocomplete Dropdown */
+    .ac-wrap { position: relative; }
+    .ac-dropdown {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: calc(100% + 6px);
+      z-index: 40;
+      background-color: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--r-card);
+      box-shadow: 0 12px 28px rgba(17, 24, 39, 0.12);
+      max-height: 280px;
+      overflow-y: auto;
+      padding: 6px;
+    }
+    .ac-item {
+      width: 100%;
+      border: 0;
+      background-color: transparent;
+      color: var(--text);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 10px;
+      border-radius: var(--r-control);
+      text-align: left;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .ac-item:hover, .ac-item.active {
+      background-color: var(--green-soft);
+    }
+    .ac-name { font-size: 13px; font-weight: 500; color: var(--text); display: block; }
+    .ac-state { font-size: 11px; color: var(--text-muted); display: block; }
+    .ac-code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--green);
+      background-color: var(--green-soft);
+      padding: 2px 7px;
+      border-radius: var(--r-tag);
+      flex: 0 0 auto;
+    }
+
+    /* Train Search Result Cards (IRCTC / ConfirmTkt style) */
+    .train-cards-list { display: grid; gap: 14px; }
+    .train-result-card {
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      background-color: var(--surface);
+      padding: 16px;
+    }
+    .trc-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .trc-title { font-size: 15px; font-weight: 600; color: var(--text); }
+    .trc-type {
+      font-size: 11px;
+      color: var(--text-secondary);
+      background-color: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: var(--r-tag);
+      padding: 2px 7px;
+      margin-left: 6px;
+    }
+    .trc-schedule {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 10px 0;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 12px;
+    }
+    .trc-time { font-family: 'JetBrains Mono', monospace; font-size: 17px; font-weight: 600; color: var(--text); }
+    .trc-stn { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--text-muted); }
+    .trc-mid { flex: 1; text-align: center; min-width: 90px; }
+    .trc-dur { font-size: 12px; color: var(--text-secondary); margin-bottom: 4px; }
+    .trc-line { height: 2px; background-color: var(--border-strong); position: relative; }
+    .trc-fares {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: stretch;
+    }
+    .fare-tile {
+      min-width: 118px;
+      padding: 8px 12px;
+      border-radius: var(--r-control);
+      border: 1px solid var(--border);
+      background-color: var(--surface-muted);
+      display: grid;
+      gap: 2px;
+    }
+    .fare-tile.ok { border-color: #bbf7d0; background-color: var(--green-soft); }
+    .fare-tile.rac { border-color: #fde68a; background-color: var(--amber-soft); }
+    .fare-tile.wl { border-color: #fecaca; background-color: var(--red-soft); }
+    .fare-top {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .fare-status { font-size: 11px; font-weight: 500; color: var(--text-secondary); }
+    .fare-tile.ok .fare-status { color: var(--green); }
+    .fare-tile.rac .fare-status { color: var(--amber); }
+    .fare-tile.wl .fare-status { color: var(--red); }
+
+    @media (max-width: 820px) {
+      .search-shell { flex-direction: column; }
+      .search-segment { border-right: 0; border-bottom: 1px solid var(--border); }
+      .search-segment:first-child { border-radius: 11px 11px 0 0; }
+      .search-segment.compact { flex: 1 1 auto; }
+      .swap-anchor { display: none; }
+      .search-submit { flex: 0 0 52px; width: 100%; border-radius: 0 0 11px 11px; }
+    }
+
+    .search-options {
+      max-width: 980px;
+      margin: 12px auto 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+    .inline-group { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+    .chip-btn {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: var(--r-tag);
+      border: 1px solid var(--border);
+      background-color: var(--surface);
+      color: var(--text-secondary);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      cursor: pointer;
+      transition: border-color 140ms var(--ease), color 140ms var(--ease);
+    }
+    .chip-btn:hover { border-color: var(--green); color: var(--green); }
+    .check-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .check-inline input { accent-color: var(--green); width: 15px; height: 15px; margin: 0; }
+
+    /* Home View Specific */
+    .home-auth-grid {
+      max-width: 980px;
+      margin: 32px auto 0;
+      display: grid;
+      grid-template-columns: 1.15fr 380px;
+      gap: 24px;
+      align-items: stretch;
+    }
+    @media (max-width: 860px) { .home-auth-grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-panel);
+      padding: 20px;
+      box-shadow: 0 1px 3px rgba(17, 24, 39, 0.04);
+    }
+    .card h2 { margin: 0 0 4px; font-size: 17px; font-weight: 600; color: var(--text); }
+    .card h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--text); }
+
+    .home-preview-img {
+      width: 100%;
+      height: 210px;
+      object-fit: cover;
+      border-radius: var(--r-card);
+      border: 1px solid var(--border);
+      display: block;
+      margin-bottom: 16px;
+    }
+
+    .google-btn {
+      width: 100%;
+      height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      border-radius: var(--r-control);
+      border: 1px solid var(--border-strong);
+      background-color: var(--surface);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 140ms var(--ease), border-color 140ms var(--ease);
+    }
+    .google-btn:hover { background-color: var(--surface-muted); border-color: var(--green); }
+
+    .toggle-btn {
+      width: 100%;
+      height: 36px;
+      margin-top: 12px;
+      border-radius: var(--r-control);
+      border: 1px solid var(--border);
+      background-color: var(--surface-muted);
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .toggle-btn:hover { color: var(--text); border-color: var(--border-strong); }
+
+    .seg-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      padding: 4px;
+      margin: 12px 0;
+      border-radius: var(--r-control);
+      background-color: var(--surface-muted);
+    }
+    .seg-tab {
+      height: 32px;
+      border: 0;
+      border-radius: 6px;
+      background-color: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .seg-tab.active {
+      background-color: var(--surface);
+      color: var(--green);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    }
+
+    .field-label {
+      display: block;
+      margin: 10px 0 4px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+    .field-input, .field-select {
+      width: 100%;
+      height: 38px;
+      padding: 0 12px;
+      border-radius: var(--r-control);
+      border: 1px solid var(--border-strong);
+      background-color: var(--surface);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+    }
+    .field-input:focus, .field-select:focus { outline: none; border-color: var(--green); }
+
+    .btn-green {
+      width: 100%;
+      height: 40px;
+      margin-top: 14px;
+      border: 0;
+      border-radius: var(--r-control);
+      background-color: var(--green);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 140ms var(--ease);
+    }
+    .btn-green:hover:not(:disabled) { background-color: var(--green-hover); }
+    .btn-green:disabled { opacity: 0.6; cursor: wait; }
+
+    .btn-outline {
+      height: 32px;
+      padding: 0 12px;
+      border-radius: var(--r-control);
+      border: 1px solid var(--border-strong);
+      background-color: var(--surface);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .btn-outline:hover { border-color: var(--green); color: var(--green); }
+    .btn-danger { color: var(--red); }
+    .btn-danger:hover { border-color: var(--red); color: var(--red); }
+
+    .features-strip {
+      max-width: 980px;
+      margin: 28px auto 0;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 820px) { .features-strip { grid-template-columns: repeat(2, 1fr); } }
+    .feature-mini {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      padding: 16px;
+    }
+    .feature-mini .step-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--green);
+      margin-bottom: 6px;
+      display: block;
+    }
+    .feature-mini strong { display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px; color: var(--text); }
+    .feature-mini span { display: block; font-size: 12px; color: var(--text-muted); }
+
+    /* Home Feature Image Gallery */
+    .showcase-head {
+      max-width: 980px;
+      margin: 40px auto 16px;
+      text-align: center;
+    }
+    .showcase-head h2 {
+      margin: 0 0 4px;
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .showcase-head p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--text-muted);
+    }
+    .showcase-grid {
+      max-width: 980px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+    }
+    @media (max-width: 860px) { .showcase-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 600px) { .showcase-grid { grid-template-columns: 1fr; } }
+    .showcase-card {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-panel);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 1px 3px rgba(17, 24, 39, 0.04);
+    }
+    .showcase-img {
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      object-fit: cover;
+      display: block;
+      border-bottom: 1px solid var(--border);
+    }
+    .showcase-body {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      gap: 8px;
+    }
+    .showcase-body h3 { margin: 0; font-size: 15px; font-weight: 600; color: var(--text); }
+    .showcase-body p { margin: 0; font-size: 13px; color: var(--text-secondary); flex: 1; }
+    .showcase-action {
+      align-self: flex-start;
+      margin-top: 4px;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: var(--r-control);
+      border: 1px solid var(--border-strong);
+      background-color: var(--surface);
+      color: var(--green);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .showcase-action:hover { background-color: var(--green-soft); border-color: #bbf7d0; }
+
+    /* Tab Panels & Results Grid */
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .results-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+      gap: 20px;
+      margin-top: 24px;
+      align-items: start;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+      margin-top: 24px;
+      align-items: start;
+    }
+    @media (max-width: 920px) {
+      .results-grid, .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 24px;
+    }
+    @media (max-width: 760px) { .kpi-row { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-box {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      padding: 14px 16px;
+    }
+    .kpi-label { font-size: 12px; color: var(--text-muted); }
+    .kpi-val { margin-top: 2px; font-size: 16px; font-weight: 600; color: var(--text); }
+
+    /* Vertical Live Train Timeline (matches Screenshot 2) */
+    .timeline-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .timeline-list {
+      position: relative;
+      display: grid;
+      gap: 12px;
+      padding-left: 28px;
+    }
+    .timeline-stop {
+      position: relative;
+      border-radius: var(--r-card);
+      border: 1px solid var(--border);
+      background-color: var(--surface);
+      padding: 12px 16px;
+    }
+    .timeline-stop.passed {
+      background-color: var(--surface-passed);
+      border-color: #d6eedb;
+    }
+    .timeline-stop.current {
+      background-color: var(--blue-soft);
+      border-color: #bfdbfe;
+    }
+
+    /* Vertical rail segment between stations */
+    .timeline-stop::before {
+      content: '';
+      position: absolute;
+      left: -20px;
+      top: 0;
+      bottom: -14px;
+      width: 2px;
+      background-color: #d1d5db;
+    }
+    .timeline-stop.passed::before { background-color: var(--green-line); }
+    .timeline-stop.current::before { background-color: var(--blue); }
+    .timeline-stop:last-child::before { display: none; }
+
+    /* Station dot / live train badge */
+    .rail-node {
+      position: absolute;
+      left: -24px;
+      top: 16px;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background-color: #9ca3af;
+      border: 2px solid var(--surface);
+    }
+    .timeline-stop.passed .rail-node { background-color: var(--green-line); }
+    .timeline-stop.current .rail-node {
+      left: -30px;
+      top: 10px;
+      width: 22px;
+      height: 22px;
+      background-color: var(--blue);
+      color: #ffffff;
+      border: 2px solid #ffffff;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.35);
+    }
+
+    .stop-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .stop-name {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .stop-pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .pf-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: var(--r-tag);
+      background-color: var(--green-line);
+      color: #ffffff;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .delay-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: var(--r-tag);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .delay-pill.late { background-color: var(--red-soft); color: var(--red); }
+    .delay-pill.ontime { background-color: var(--green-soft); color: var(--green); }
+    .delay-pill.rac { background-color: var(--amber-soft); color: var(--amber); }
+
+    .stop-times {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+    }
+    .time-col.right { text-align: right; }
+    .time-caption { font-size: 11px; color: var(--text-muted); margin-bottom: 2px; }
+    .time-main { font-family: 'JetBrains Mono', monospace; font-size: 14px; font-weight: 600; color: var(--text); }
+    .time-sub { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--text-muted); }
+
+    /* Summary Bullet Cards & Email Preview */
+    .summary-stack { display: grid; gap: 12px; }
+    .summary-box {
+      border-radius: var(--r-card);
+      border: 1px solid var(--border);
+      background-color: var(--surface-muted);
+      padding: 14px 16px;
+    }
+    .summary-box-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--green);
+      margin-bottom: 6px;
+    }
+    .bullet-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 5px;
+    }
+    .bullet-list li {
+      position: relative;
+      padding-left: 14px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+    .bullet-list li::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 8px;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background-color: var(--green);
+    }
+
+    /* Structured Train Summary Card (replaces plain bullet boxes) */
+    .ts-stack { display: grid; gap: 12px; }
+    .ts-section {
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      background-color: var(--surface);
+      padding: 14px 16px;
+    }
+    .ts-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .ts-title { font-size: 13px; font-weight: 600; color: var(--text); }
+    .ts-meta { font-size: 12px; color: var(--text-muted); }
+
+    .kv-list { display: grid; gap: 8px; }
+    .kv-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      font-size: 13px;
+    }
+    .kv-key { color: var(--text-muted); flex: 0 0 auto; }
+    .kv-val { color: var(--text); font-weight: 500; text-align: right; }
+
+    .route-mini {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .route-mini-code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .route-mini-line {
+      flex: 1;
+      height: 2px;
+      background-color: var(--green-line);
+      position: relative;
+    }
+    .route-mini-line::before, .route-mini-line::after {
+      content: '';
+      position: absolute;
+      top: -3px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background-color: var(--green-line);
+    }
+    .route-mini-line::before { left: 0; }
+    .route-mini-line::after { right: 0; }
+
+    .day-row, .stop-chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .day-chip {
+      min-width: 34px;
+      padding: 3px 6px;
+      text-align: center;
+      border-radius: var(--r-tag);
+      font-size: 11px;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      background-color: var(--surface-muted);
+      color: var(--text-muted);
+    }
+    .day-chip.on {
+      border-color: #bbf7d0;
+      background-color: var(--green-soft);
+      color: var(--green);
+    }
+    .stop-chip {
+      padding: 2px 7px;
+      border-radius: var(--r-tag);
+      border: 1px solid var(--border);
+      background-color: var(--surface-muted);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+    .avail-list { display: grid; gap: 6px; }
+    .avail-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: var(--r-control);
+      background-color: var(--surface-muted);
+      font-size: 13px;
+    }
+    .tip-strip {
+      border-left: 3px solid var(--green);
+      background-color: var(--surface-passed);
+      border-radius: 0 var(--r-control) var(--r-control) 0;
+      padding: 10px 14px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+    .tip-strip strong { color: var(--text); font-weight: 600; }
+
+    .email-card {
+      margin-top: 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      overflow: hidden;
+      background-color: var(--surface);
+    }
+    .email-card-head {
+      padding: 12px 16px;
+      background-color: var(--green);
+      color: #ffffff;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .email-card-meta {
+      padding: 8px 16px;
+      background-color: var(--surface-muted);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-secondary);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+    .email-card-body { padding: 14px 16px; }
+
+    /* Tables */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 13px;
+    }
+    th, td {
+      padding: 10px 10px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th { font-size: 12px; font-weight: 500; color: var(--text-muted); }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+    .error-msg { color: var(--red); font-size: 13px; margin-top: 8px; }
+    .muted { color: var(--text-muted); font-size: 13px; }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .section-head-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+
+    /* 3D Home Stage, Tilt Cards & Entrance Animations */
+    @keyframes heroEnter {
+      from {
+        opacity: 0;
+        transform: perspective(1000px) translateY(22px) rotateX(6deg);
+      }
+      to {
+        opacity: 1;
+        transform: perspective(1000px) translateY(0) rotateX(0deg);
+      }
+    }
+    @keyframes railFloatA {
+      0%, 100% { transform: translate3d(0, 0, 44px); }
+      50% { transform: translate3d(0, -8px, 48px); }
+    }
+    @keyframes railFloatB {
+      0%, 100% { transform: translate3d(0, 0, 58px); }
+      50% { transform: translate3d(0, 7px, 62px); }
+    }
+    @keyframes railFloatC {
+      0%, 100% { transform: translate3d(0, 0, 34px); }
+      50% { transform: translate3d(0, -6px, 38px); }
+    }
+
+    #homeView .center-hero {
+      animation: heroEnter 560ms var(--ease) both;
+    }
+    #homeView .search-shell {
+      animation: heroEnter 640ms var(--ease) 80ms both;
+    }
+
+    .hero-3d-wrap {
+      max-width: 980px;
+      margin: 34px auto 0;
+      perspective: 1400px;
+      animation: heroEnter 760ms var(--ease) 140ms both;
+    }
+    .hero-3d-rig {
+      --rx: 4deg;
+      --ry: -4deg;
+      position: relative;
+      transform-style: preserve-3d;
+      transform: rotateX(var(--rx)) rotateY(var(--ry));
+      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+    }
+    .hero-3d-frame {
+      position: relative;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid rgba(17, 24, 39, 0.10);
+      background-color: var(--surface);
+      box-shadow:
+        0 28px 60px rgba(17, 24, 39, 0.14),
+        0 8px 20px rgba(47, 143, 61, 0.10);
+    }
+    .hero-3d-photo {
+      width: 100%;
+      height: clamp(240px, 34vw, 370px);
+      object-fit: cover;
+      display: block;
+    }
+    .hero-3d-floor {
+      height: 18px;
+      width: 82%;
+      margin: 0 auto;
+      border-radius: 16px;
+      background-color: rgba(17, 24, 39, 0.08);
+      transform: rotateX(76deg) translateY(-10px);
+      filter: blur(10px);
+      pointer-events: none;
+    }
+    .float-card {
+      position: absolute;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      padding: 10px 14px;
+      box-shadow: 0 18px 36px rgba(17, 24, 39, 0.16);
+      transform-style: preserve-3d;
+      pointer-events: none;
+    }
+    .float-card-status {
+      top: 18px;
+      left: 18px;
+      animation: railFloatA 6.5s ease-in-out infinite;
+    }
+    .float-card-fare {
+      top: 18px;
+      right: 18px;
+      animation: railFloatC 7.5s ease-in-out infinite;
+    }
+    .float-card-timeline {
+      right: 18px;
+      bottom: 18px;
+      min-width: 224px;
+      animation: railFloatB 7s ease-in-out infinite;
+    }
+    .fc-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .fc-sub {
+      margin-top: 3px;
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .fc-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex: 0 0 8px;
+      background-color: var(--green);
+    }
+    .fc-dot.blue { background-color: var(--blue); }
+    .fc-dot.grey { background-color: #9ca3af; }
+    .fc-stop-list { display: grid; gap: 6px; margin-top: 6px; }
+    .fc-stop {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+    .fc-stop-left { display: flex; align-items: center; gap: 7px; }
+    @media (max-width: 720px) {
+      .float-card-fare { display: none; }
+      .float-card-timeline { min-width: 175px; right: 10px; bottom: 10px; }
+      .float-card-status { top: 10px; left: 10px; }
+    }
+
+    /* 3D Perspective Tilt Cards */
+    .tilt-card {
+      --trx: 0deg;
+      --try: 0deg;
+      --tz: 0px;
+      transform: perspective(950px) rotateX(var(--trx)) rotateY(var(--try)) translateZ(var(--tz));
+      transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms var(--ease), border-color 240ms var(--ease);
+      transform-style: preserve-3d;
+      will-change: transform;
+    }
+    .tilt-card:hover {
+      border-color: #bbf7d0;
+      box-shadow: 0 20px 38px rgba(17, 24, 39, 0.10), 0 4px 12px rgba(47, 143, 61, 0.08);
+    }
+    .showcase-card .showcase-img {
+      transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .showcase-card:hover .showcase-img {
+      transform: scale(1.045);
+    }
+    .showcase-card .showcase-body {
+      transform: translateZ(16px);
+    }
+
+    /* Scroll-linked Live Example Walkthrough */
+    .walkthrough-section {
+      max-width: 1020px;
+      margin: 44px auto 0;
+      position: relative;
+      padding-left: 28px;
+    }
+    .walk-rail {
+      position: absolute;
+      left: 7px;
+      top: 12px;
+      bottom: 12px;
+      width: 3px;
+      border-radius: 3px;
+      background-color: var(--border);
+      overflow: hidden;
+    }
+    .walk-rail-fill {
+      width: 100%;
+      height: 100%;
+      background-color: var(--green);
+      transform-origin: top center;
+      transform: scaleY(0);
+      transition: transform 90ms linear;
+    }
+    .walk-list { display: grid; gap: 36px; }
+    .walk-row {
+      position: relative;
+      display: grid;
+      grid-template-columns: 0.9fr 1.15fr;
+      gap: 28px;
+      align-items: center;
+      opacity: 0;
+      transform: perspective(1100px) translateX(-28px) rotateY(7deg);
+      transition: opacity 640ms var(--ease), transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .walk-row.reverse {
+      grid-template-columns: 1.15fr 0.9fr;
+      transform: perspective(1100px) translateX(28px) rotateY(-7deg);
+    }
+    .walk-row.reverse .walk-copy { order: 2; }
+    .walk-row.reverse .walk-shot-wrap { order: 1; }
+    .walk-row.in-view {
+      opacity: 1;
+      transform: perspective(1100px) translateX(0) rotateY(0deg);
+    }
+    .walk-dot {
+      position: absolute;
+      left: -27px;
+      top: 22px;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background-color: var(--surface);
+      border: 3px solid var(--border-strong);
+      transition: border-color 280ms var(--ease), background-color 280ms var(--ease);
+    }
+    .walk-row.in-view .walk-dot {
+      border-color: var(--green);
+      background-color: var(--green-soft);
+    }
+    .walk-step-tag {
+      display: inline-block;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--green);
+      background-color: var(--green-soft);
+      border: 1px solid #bbf7d0;
+      border-radius: var(--r-tag);
+      padding: 2px 8px;
+      margin-bottom: 10px;
+    }
+    .walk-copy h3 {
+      margin: 0 0 8px;
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--text);
+      line-height: 1.25;
+    }
+    .walk-copy p {
+      margin: 0 0 12px;
+      font-size: 14px;
+      color: var(--text-secondary);
+      line-height: 1.55;
+    }
+    .walk-metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .walk-metric {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text);
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-tag);
+      padding: 3px 8px;
+    }
+    .browser-frame {
+      background-color: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow:
+        0 20px 44px rgba(17, 24, 39, 0.12),
+        0 4px 12px rgba(47, 143, 61, 0.08);
+    }
+    .browser-bar {
+      height: 30px;
+      padding: 0 12px;
+      background-color: var(--surface-muted);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .browser-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background-color: #d1d5db;
+    }
+    .browser-url {
+      margin-left: 8px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .browser-img {
+      width: 100%;
+      display: block;
+      aspect-ratio: 16 / 10;
+      object-fit: cover;
+      object-position: top center;
+      background-color: var(--surface);
+    }
+    @media (max-width: 860px) {
+      .walkthrough-section { padding-left: 22px; }
+      .walk-row, .walk-row.reverse {
+        grid-template-columns: 1fr;
+        gap: 16px;
+        transform: perspective(1000px) translateY(24px) rotateX(4deg);
+      }
+      .walk-row.reverse .walk-copy { order: 1; }
+      .walk-row.reverse .walk-shot-wrap { order: 2; }
+      .walk-dot { left: -21px; top: 8px; }
+    }
+
+    /* Scroll Reveal 3D */
+    .reveal-3d {
+      opacity: 0;
+      transform: perspective(1000px) translateY(28px) rotateX(6deg);
+      transition: opacity 560ms var(--ease), transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .reveal-3d.in-view {
+      opacity: 1;
+      transform: perspective(1000px) translateY(0) rotateX(0deg);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #homeView .center-hero,
+      #homeView .search-shell,
+      .hero-3d-wrap,
+      .float-card { animation: none; }
+      .hero-3d-rig, .tilt-card, .reveal-3d, .walk-row, .walk-rail-fill {
+        transform: none;
+        opacity: 1;
+        transition: none;
+      }
+    }
+
+    /* Full Multi-Column Footer */
+    .site-footer {
+      margin-top: 56px;
+      background-color: var(--surface);
+      border-top: 1px solid var(--border);
+    }
+    .footer-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 36px 24px 20px;
+      display: grid;
+      grid-template-columns: 1.5fr 1fr 1fr;
+      gap: 28px;
+    }
+    @media (max-width: 760px) { .footer-inner { grid-template-columns: 1fr; gap: 20px; } }
+    .footer-col h3 {
+      margin: 0 0 10px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .footer-desc {
+      margin: 10px 0 0;
+      max-width: 340px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+    .footer-links {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 8px;
+    }
+    .footer-link {
+      border: 0;
+      padding: 0;
+      background-color: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 13px;
+      cursor: pointer;
+      text-align: left;
+    }
+    .footer-link:hover { color: var(--green); }
+    .footer-status {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 10px;
+    }
+    .footer-bottom {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 14px 24px 24px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+  <!-- TOP NAVIGATION BAR -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" id="brandHomeLink" href="#top" title="Go to home page">
+        <span class="brand-mark" aria-hidden="true">
+          <svg class="icon icon-sm" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="14" rx="2"/><path d="M4 11h16M8 17l-2 4M16 17l2 4M9 7h.01M15 7h.01"/></svg>
+        </span>
+        RailPulse
+      </a>
+
+      <nav class="nav-tabs" id="appNavTabs" role="tablist">
+        <button type="button" class="nav-tab active" data-tab="report">Trains &amp; live status</button>
+        <button type="button" class="nav-tab" data-tab="vacant">Vacant berths and board</button>
+        <button type="button" class="nav-tab" data-tab="watchers">PNR status</button>
+      </nav>
+
+      <div class="user-area">
+        <button type="button" class="btn-outline" id="openSignInBtn">Sign in</button>
+        <div class="user-pill hidden" id="userPill">
+          <span class="avatar" id="userAvatar">U</span>
+          <span class="user-email-text" id="userEmail">-</span>
+          <button type="button" class="btn-outline" id="signOutBtn">Sign out</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- HOME PAGE (BRIGHT CLEAN REFERENCE STYLE) -->
+  <section id="homeView" class="page-wrap hidden">
+    <div class="center-hero" id="top">
+      <h1 class="hero-green-title">Live Train Status &amp; Alerts</h1>
+      <p class="hero-sub">Easy Google Login via Supabase</p>
+      <p class="hero-sub-muted">Enter a train number to view the live station timeline, bullet summary and Gmail report</p>
+    </div>
+
+    <div class="search-shell" style="max-width:640px;" aria-label="Preview train search">
+      <div class="search-segment">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="14" rx="2"/><path d="M4 11h16M8 17l-2 4M16 17l2 4"/></svg>
+        <div class="seg-field">
+          <span class="seg-label">Train number</span>
+          <input class="seg-input mono" value="12951" id="homePreviewTrain" aria-label="Preview train number" />
+        </div>
+      </div>
+      <button type="button" class="search-submit" id="homePreviewBtn">Track</button>
+    </div>
+
+    <!-- Interactive 3D Hero Stage -->
+    <div class="hero-3d-wrap" aria-label="Interactive 3D preview of RailPulse live tracking">
+      <div class="hero-3d-rig" id="hero3dRig">
+        <div class="hero-3d-frame">
+          <img class="hero-3d-photo" src="/images/hero-train-daylight.jpg" alt="Modern Indian Express train crossing a viaduct surrounded by green hills in daylight" />
+        </div>
+
+        <div class="float-card float-card-status">
+          <div class="fc-row"><span class="fc-dot"></span><span>12608 Lalbagh SF</span></div>
+          <div class="fc-sub">SBC → MAS · Live tracking</div>
+        </div>
+
+        <div class="float-card float-card-fare">
+          <div class="fc-row"><span>CC ₹575</span><span class="delay-pill ontime">Auto class</span></div>
+          <div class="fc-sub">2S ₹170 · Direct fare</div>
+        </div>
+
+        <div class="float-card float-card-timeline">
+          <div class="fc-row"><span>Station timeline</span><span class="pf-pill">PF 3</span></div>
+          <div class="fc-stop-list">
+            <div class="fc-stop"><span class="fc-stop-left"><span class="fc-dot"></span>KSR Bengaluru</span><span class="mono">06:25</span></div>
+            <div class="fc-stop"><span class="fc-stop-left"><span class="fc-dot blue"></span>Arakkonam Jn</span><span class="mono">10:55</span></div>
+            <div class="fc-stop"><span class="fc-stop-left"><span class="fc-dot grey"></span>MGR Chennai</span><span class="mono">12:20</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="hero-3d-floor" aria-hidden="true"></div>
+    </div>
+
+    <div class="home-auth-grid reveal-3d">
+      <div class="card tilt-card">
+        <img class="home-preview-img" src="/images/live-platform.jpg" alt="Clean modern Indian railway station platform in morning sunlight with express train arriving at Platform 1" />
+        <h2>What this website does</h2>
+        <ul class="bullet-list" style="margin-top:10px;">
+          <li>Searches trains by city with live station suggestions and class fares</li>
+          <li>Tracks live running status with passed, current and upcoming station cards</li>
+          <li>Scans post-chart vacant berths, live platform boards and 10-digit PNR status</li>
+          <li>Creates crisp structured summaries and optional Gmail reports for signed-in users</li>
+        </ul>
+      </div>
+
+      <aside class="card tilt-card" id="authCard">
+        <h2>Sign in (optional)</h2>
+        <p class="muted" style="margin:0 0 16px;">Search and track trains without signing in. Sign in with Google or email to send reports directly to your verified inbox.</p>
+
+        <div id="googleOAuthBlock">
+          <button type="button" class="google-btn" id="googleLoginBtn">
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/>
+              <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/>
+              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/>
+            </svg>
+            Continue with Google
+          </button>
+          <div class="muted" id="googleFeedback" style="margin-top:8px;text-align:center;"></div>
+        </div>
+
+        <button type="button" class="toggle-btn" id="toggleEmailAuthBtn">Use email and password instead</button>
+
+        <div id="emailAuthWrap" class="hidden">
+          <div class="seg-tabs">
+            <button type="button" class="seg-tab active" id="showSignInBtn">Sign in</button>
+            <button type="button" class="seg-tab" id="showSignUpBtn">Sign up</button>
+          </div>
+
+          <form id="signInForm">
+            <label class="field-label" for="inEmail">Email address</label>
+            <input class="field-input" id="inEmail" type="email" placeholder="you@gmail.com" required />
+            <label class="field-label" for="inPass">Password</label>
+            <input class="field-input" id="inPass" type="password" placeholder="Password" required />
+            <button type="submit" class="btn-green" id="inBtn">Sign in</button>
+            <button type="button" class="toggle-btn" id="magicLinkBtn">Send sign-in link to email</button>
+            <div class="error-msg" id="inError"></div>
+          </form>
+
+          <form id="signUpForm" class="hidden">
+            <label class="field-label" for="upName">Name</label>
+            <input class="field-input" id="upName" placeholder="Your name" />
+            <label class="field-label" for="upEmail">Notification email</label>
+            <input class="field-input" id="upEmail" type="email" placeholder="you@gmail.com" required />
+            <label class="field-label" for="upPass">Password (6+ characters)</label>
+            <input class="field-input" id="upPass" type="password" minlength="6" placeholder="Create password" required />
+            <button type="submit" class="btn-green" id="upBtn">Create account</button>
+            <div class="error-msg" id="upError"></div>
+          </form>
+        </div>
+      </aside>
+    </div>
+
+    <div class="showcase-head reveal-3d">
+      <h2>Explore what RailPulse does</h2>
+      <p>Every Indian Railways tool you need — built into one clean bright workspace</p>
+    </div>
+
+    <div class="showcase-grid">
+      <article class="showcase-card tilt-card reveal-3d">
+        <img class="showcase-img" src="/images/route-journey.jpg" alt="Morning view from a clean Indian Express train window overlooking green fields with a route map folder and cup of chai" />
+        <div class="showcase-body">
+          <h3>Route search &amp; vacant berths</h3>
+          <p>Type any city to get full station suggestions, compare alternate trains with fares, and scan post-chart vacant berths.</p>
+          <button type="button" class="showcase-action" data-go-tab="report" data-go-mode="route">Search routes</button>
+        </div>
+      </article>
+
+      <article class="showcase-card tilt-card reveal-3d">
+        <img class="showcase-img" src="/images/live-platform.jpg" alt="Clean modern Indian railway station platform in morning sunlight with express train arriving at Platform 1" />
+        <div class="showcase-body">
+          <h3>Live timeline &amp; platform board</h3>
+          <p>Follow every train stop with green passed rails, live current location markers, delay pills, and live station platform numbers.</p>
+          <button type="button" class="showcase-action" data-go-tab="vacant">Open live board</button>
+        </div>
+      </article>
+
+      <article class="showcase-card tilt-card reveal-3d">
+        <img class="showcase-img" src="/images/email-alerts.jpg" alt="Sunlit minimalist white desk with smartphone showing a green confirmation checkmark beside a train boarding pass" />
+        <div class="showcase-body">
+          <h3>PNR status &amp; Gmail reports</h3>
+          <p>Check 10-digit PNR confirmation outlook anytime, and sign in optionally to send clean structured summaries to your Gmail.</p>
+          <button type="button" class="showcase-action" data-go-tab="watchers">Check PNR</button>
+        </div>
+      </article>
+    </div>
+
+    <div class="showcase-head reveal-3d">
+      <h2>How it works — real live example</h2>
+      <p>Actual screenshots captured from RailPulse tracking SBC → MAS and PNR 2415678901</p>
+    </div>
+
+    <div class="walkthrough-section" id="walkthroughSection">
+      <div class="walk-rail" aria-hidden="true">
+        <div class="walk-rail-fill" id="walkRailFill"></div>
+      </div>
+
+      <div class="walk-list">
+        <article class="walk-row">
+          <span class="walk-dot" aria-hidden="true"></span>
+          <div class="walk-copy">
+            <span class="walk-step-tag">Step 01 · Route search</span>
+            <h3>Search Bengaluru to Chennai with real fares</h3>
+            <p>Pick stations from live autocomplete suggestions and view real train cards, running days, halts, and class fares with one-click green Track live buttons.</p>
+            <div class="walk-metrics">
+              <span class="walk-metric">11 trains found</span>
+              <span class="walk-metric">12008 · CC ₹875</span>
+              <span class="walk-metric">EA ₹1990 · RLWL7/WL1</span>
+            </div>
+            <button type="button" class="showcase-action" data-go-tab="report" data-go-mode="route">Try route search</button>
+          </div>
+          <div class="walk-shot-wrap">
+            <div class="browser-frame tilt-card">
+              <div class="browser-bar" aria-hidden="true">
+                <span class="browser-dot"></span><span class="browser-dot"></span><span class="browser-dot"></span>
+                <span class="browser-url">127.0.0.1:3000 — SBC → MAS search results</span>
+              </div>
+              <img class="browser-img" src="/images/demo-step1-search.png" alt="Real RailPulse screenshot showing SBC to MAS route search returning 11 trains with fares and green Track live buttons" />
+            </div>
+          </div>
+        </article>
+
+        <article class="walk-row reverse">
+          <span class="walk-dot" aria-hidden="true"></span>
+          <div class="walk-copy">
+            <span class="walk-step-tag">Step 02 · Live timeline</span>
+            <h3>Click Track live for instant station tracking</h3>
+            <p>Clicking Track live on train 12608 Lalbagh Sf Exp loads the vertical station timeline with passed green rails, exact delay pills, and a Back to search results bar.</p>
+            <div class="walk-metrics">
+              <span class="walk-metric">Loaded in 1784 ms</span>
+              <span class="walk-metric">13 stops · 362 km</span>
+              <span class="walk-metric">1 min Late</span>
+            </div>
+            <button type="button" class="showcase-action" data-go-tab="report" data-go-mode="number">Open live tracker</button>
+          </div>
+          <div class="walk-shot-wrap">
+            <div class="browser-frame tilt-card">
+              <div class="browser-bar" aria-hidden="true">
+                <span class="browser-dot"></span><span class="browser-dot"></span><span class="browser-dot"></span>
+                <span class="browser-url">127.0.0.1:3000 — 12608 live station timeline</span>
+              </div>
+              <img class="browser-img" src="/images/demo-step2-live.png" alt="Real RailPulse screenshot showing train 12608 Lalbagh Sf Exp live station timeline loaded in 1784 ms with green passed stations and delay badges" />
+            </div>
+          </div>
+        </article>
+
+        <article class="walk-row">
+          <span class="walk-dot" aria-hidden="true"></span>
+          <div class="walk-copy">
+            <span class="walk-step-tag">Step 03 · Summary &amp; seats</span>
+            <h3>Structured summary with background seat check</h3>
+            <p>Train summary brings together live destination status, running-day chips, full station code chain, and date-wise CC seat availability without slowing down the timeline.</p>
+            <div class="walk-metrics">
+              <span class="walk-metric">15 Dec · GNWL 42/WL 22</span>
+              <span class="walk-metric">16 Dec · GNWL 20/WL 13</span>
+              <span class="walk-metric">CC · GN</span>
+            </div>
+            <button type="button" class="showcase-action" data-go-tab="vacant">View vacant berths</button>
+          </div>
+          <div class="walk-shot-wrap">
+            <div class="browser-frame tilt-card">
+              <div class="browser-bar" aria-hidden="true">
+                <span class="browser-dot"></span><span class="browser-dot"></span><span class="browser-dot"></span>
+                <span class="browser-url">127.0.0.1:3000 — Train summary &amp; seat availability</span>
+              </div>
+              <img class="browser-img" src="/images/demo-step3-summary.png" alt="Real RailPulse screenshot showing 12608 Train summary card with running days, station chips, and live CC seat availability rows" />
+            </div>
+          </div>
+        </article>
+
+        <article class="walk-row reverse">
+          <span class="walk-dot" aria-hidden="true"></span>
+          <div class="walk-copy">
+            <span class="walk-step-tag">Step 04 · PNR status</span>
+            <h3>Check 10-digit PNR passenger status &amp; outlook</h3>
+            <p>Enter any 10-digit PNR (or test the demo PNR 2415678901) to view chart status, booking vs current seat movement for every passenger, and a concise outlook card.</p>
+            <div class="walk-metrics">
+              <span class="walk-metric">12951 Tejas Raj</span>
+              <span class="walk-metric">P1: WL 18 → RAC 4</span>
+              <span class="walk-metric">P2: WL 19 → RAC 5</span>
+            </div>
+            <button type="button" class="showcase-action" data-go-tab="watchers">Check PNR status</button>
+          </div>
+          <div class="walk-shot-wrap">
+            <div class="browser-frame tilt-card">
+              <div class="browser-bar" aria-hidden="true">
+                <span class="browser-dot"></span><span class="browser-dot"></span><span class="browser-dot"></span>
+                <span class="browser-url">127.0.0.1:3000 — PNR 2415678901 outlook</span>
+              </div>
+              <img class="browser-img" src="/images/demo-step4-pnr.png" alt="Real RailPulse screenshot showing PNR 2415678901 status for 12951 NDLS Tejas Raj with passenger RAC progression and Outlook card" />
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- AUTHENTICATED WORKSPACE -->
+  <main id="appView" class="page-wrap hidden">
+    <!-- TAB 1: COMBINED TRAIN SEARCH, WAITLIST RESCUE & LIVE STATUS -->
+    <section class="tab-panel active" id="tab-report">
+      <div class="center-hero">
+        <h1 class="hero-green-title">Search &amp; Track Trains</h1>
+        <p class="hero-sub">Find trains between stations, compare fares and track live running status in one flow</p>
+      </div>
+
+      <div class="mode-switch-wrap">
+        <div class="mode-switch" role="tablist" aria-label="Search mode">
+          <button type="button" class="mode-btn active" id="modeRouteBtn" data-mode="route" role="tab" aria-selected="true">By route (From → To)</button>
+          <button type="button" class="mode-btn" id="modeNumberBtn" data-mode="number" role="tab" aria-selected="false">By train number</button>
+        </div>
+      </div>
+
+      <!-- MODE A: Route Search & Waitlist Rescue -->
+      <form id="rescueForm">
+        <div class="search-shell">
+          <div class="search-segment">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="14" rx="2"/><path d="M4 11h16M8 17l-2 4M16 17l2 4"/></svg>
+            <div class="seg-field">
+              <span class="seg-label">From</span>
+              <input id="rFrom" class="seg-input" value="KSR Bengaluru (SBC)" data-code="SBC" placeholder="Type city or code (e.g. beng)" autocomplete="off" required />
+            </div>
+            <div class="ac-dropdown hidden" id="rFromMenu"></div>
+          </div>
+
+          <div class="swap-anchor">
+            <button type="button" class="swap-btn" id="swapStationsBtn" title="Swap stations" aria-label="Swap stations">
+              <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M16 3l4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16"/></svg>
+            </button>
+          </div>
+
+          <div class="search-segment" style="padding-left:28px;">
+            <svg class="icon neutral" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="14" rx="2"/><path d="M4 11h16M8 17l-2 4M16 17l2 4"/></svg>
+            <div class="seg-field">
+              <span class="seg-label">To</span>
+              <input id="rTo" class="seg-input" value="MGR Chennai Central (MAS)" data-code="MAS" placeholder="Type city or code (e.g. chen)" autocomplete="off" required />
+            </div>
+            <div class="ac-dropdown hidden" id="rToMenu"></div>
+          </div>
+
+          <div class="search-segment compact">
+            <svg class="icon neutral" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+            <div class="seg-field">
+              <span class="seg-label">Departure date</span>
+              <input id="rDate" class="seg-input" type="date" required />
+            </div>
+          </div>
+
+          <button type="submit" class="search-submit" id="rescueBtn">Search</button>
+        </div>
+
+        <div class="search-options">
+          <div class="inline-group">
+            <label class="check-inline">Class
+              <select id="rClass" class="field-select" style="width:122px;height:30px;">
+                <option value="" selected>All (auto)</option>
+                <option value="CC">CC</option>
+                <option value="2S">2S</option>
+                <option value="SL">SL</option>
+                <option value="3A">3A</option>
+                <option value="2A">2A</option>
+                <option value="1A">1A</option>
+              </select>
+            </label>
+            <label class="check-inline">Quota
+              <select id="rQuota" class="field-select" style="width:76px;height:30px;">
+                <option value="GN" selected>GN</option>
+                <option value="TQ">TQ</option>
+              </select>
+            </label>
+          </div>
+          <div class="inline-group">
+            <label class="check-inline"><input type="checkbox" id="rSendEmail" />Email rescue plan to my Gmail</label>
+            <button type="button" class="link-inline hidden" id="rSignInHint">Sign in to email</button>
+          </div>
+        </div>
+        <div class="error-msg" id="rescueError" style="max-width:980px;margin:8px auto 0;text-align:center;"></div>
+      </form>
+
+      <!-- MODE B: Live Tracking by Train Number (strictly train-number-only) -->
+      <form id="workflowForm" class="hidden">
+        <div class="search-shell" style="max-width:760px;">
+          <div class="search-segment">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="14" rx="2"/><path d="M4 11h16M8 17l-2 4M16 17l2 4"/></svg>
+            <div class="seg-field">
+              <span class="seg-label">Train number</span>
+              <input id="trainNo" class="seg-input mono" value="12951" placeholder="Enter 5-digit train number" required />
+            </div>
+          </div>
+
+          <button type="submit" class="search-submit" id="runBtn">Track</button>
+        </div>
+
+        <div class="search-options" style="max-width:760px;">
+          <div class="inline-group">
+            <span>Quick pick:</span>
+            <button type="button" class="chip-btn" data-train="12951">12951</button>
+            <button type="button" class="chip-btn" data-train="12608">12608</button>
+            <button type="button" class="chip-btn" data-train="12002">12002</button>
+            <button type="button" class="chip-btn" data-train="17230">17230</button>
+          </div>
+          <div class="inline-group">
+            <span>Alerts to: <strong class="userEmailLabel">Preview only</strong></span>
+            <button type="button" class="link-inline hidden" id="wSignInHint">Sign in to email</button>
+            <label class="check-inline"><input type="checkbox" id="skipEmail" />Preview only</label>
+            <label class="check-inline"><input type="checkbox" id="forceMock" />Mock data</label>
+          </div>
+        </div>
+        <div class="error-msg" id="errorBox" style="max-width:980px;margin:8px auto 0;text-align:center;"></div>
+      </form>
+
+      <!-- Route Search Results Pane -->
+      <div id="searchResultsPane" class="results-grid">
+        <div class="card">
+          <h2>Trains and fares</h2>
+          <div id="rescueTableWrap" class="muted" style="margin-top:10px;">Search a route to compare trains, fares and availability — then click Track live on any train.</div>
+        </div>
+        <div class="card">
+          <h2>Recommendation</h2>
+          <div id="rescueSummary" class="muted" style="margin-top:10px;">Backup recommendations appear here.</div>
+        </div>
+      </div>
+
+      <!-- Live Tracking Results Pane -->
+      <div id="liveResultsPane" class="hidden">
+        <div id="backToSearchBar" class="back-results-bar hidden">
+          <button type="button" class="back-link-btn" id="backToSearchBtn">← Back to search results</button>
+          <span class="muted" id="backSearchMeta"></span>
+        </div>
+
+        <div class="kpi-row" id="reportKpis"></div>
+
+        <div class="results-grid">
+          <div class="card">
+            <div class="timeline-header">
+              <div>
+                <h2 id="timelineTitle">Station timeline</h2>
+                <div class="muted" id="timelineMeta">Search a train number to load passed, current and upcoming stations</div>
+              </div>
+              <span class="delay-pill ontime" id="timelineDelayBadge">Ready</span>
+            </div>
+            <div class="timeline-list" id="timelineOutput">
+              <div class="muted">No train loaded yet.</div>
+            </div>
+          </div>
+
+          <div style="display:grid;gap:20px;">
+            <div class="card">
+              <div class="section-head-row">
+                <h2>Train summary</h2>
+                <button type="button" class="btn-outline hidden" id="copySummaryBtn">Copy summary</button>
+              </div>
+              <div id="summaryOutput" class="muted">Live snapshot, schedule and seats appear here after tracking.</div>
+            </div>
+
+            <div class="card">
+              <h2>Gmail notification</h2>
+              <div id="emailOutput" class="muted" style="margin-top:8px;">Formatted email card and delivery status appear here.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: VACANT BERTHS AND STATION BOARD -->
+    <section class="tab-panel" id="tab-vacant">
+      <div class="center-hero">
+        <h1 class="hero-green-title">Vacant Berths &amp; Station Board</h1>
+        <p class="hero-sub">Check post-chart unoccupied berths and live platform numbers</p>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>Post-chart vacant berths</h2>
+          <p class="muted" style="margin:0 0 12px;">Origin boarding station is resolved automatically from train number.</p>
+          <form id="chartForm">
+            <label class="field-label" for="cTrain">Train number</label>
+            <input id="cTrain" class="field-input mono" value="12951" required />
+            <div class="inline-group" style="margin-top:10px;">
+              <label class="check-inline"><input type="checkbox" id="cSendEmail" />Email report to my Gmail</label>
+              <button type="button" class="link-inline hidden" id="cSignInHint">Sign in to email</button>
+            </div>
+            <button type="submit" class="btn-green" id="chartBtn">Scan vacant berths</button>
+            <div class="error-msg" id="chartError"></div>
+          </form>
+          <div id="chartOutput" class="muted" style="margin-top:16px;">No scan run yet.</div>
+        </div>
+
+        <div class="card">
+          <h2>Live station platform board</h2>
+          <p class="muted" style="margin:0 0 12px;">Scheduled times, live platform pills and current delays.</p>
+          <form id="stationForm">
+            <label class="field-label" for="sCode">Station name or code</label>
+            <div class="ac-wrap">
+              <input id="sCode" class="field-input" value="New Delhi (NDLS)" data-code="NDLS" placeholder="Type city or code (e.g. beng)" autocomplete="off" required />
+              <div class="ac-dropdown hidden" id="sCodeMenu"></div>
+            </div>
+            <button type="submit" class="btn-green" id="stationBtn">Load station board</button>
+            <div class="error-msg" id="stationError"></div>
+          </form>
+          <div id="stationTableWrap" class="muted" style="margin-top:16px;">Enter a station code and click Load.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: PNR STATUS -->
+    <section class="tab-panel" id="tab-watchers">
+      <div class="center-hero">
+        <h1 class="hero-green-title">PNR Status</h1>
+        <p class="hero-sub">Enter your 10-digit PNR number to view passenger status and confirmation outlook</p>
+      </div>
+
+      <form id="pnrForm">
+        <div class="search-shell" style="max-width:680px;">
+          <div class="search-segment">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2M13 17v2M13 11v2"/></svg>
+            <div class="seg-field">
+              <span class="seg-label">10-digit PNR number</span>
+              <input id="pnrInput" class="seg-input mono" placeholder="2415678901" maxlength="10" required />
+            </div>
+          </div>
+          <button type="submit" class="search-submit" id="pnrBtn">Check PNR</button>
+        </div>
+
+        <div class="search-options" style="max-width:680px;justify-content:center;">
+          <label class="check-inline"><input type="checkbox" id="pnrMock" />Use mock PNR (demo)</label>
+        </div>
+        <div class="error-msg" id="pnrError" style="max-width:680px;margin:8px auto 0;text-align:center;"></div>
+      </form>
+
+      <div id="pnrOutput" style="max-width:860px;margin:24px auto 0;">
+        <div class="card muted" style="text-align:center;">Enter a 10-digit PNR number above to inspect passenger booking status, chart status and outlook.</div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-col">
+        <a class="brand" href="#top" id="footerBrandLink" title="Go to home page">
+          <span class="brand-mark" aria-hidden="true">
+            <svg class="icon icon-sm" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="14" rx="2"/><path d="M4 11h16M8 17l-2 4M16 17l2 4M9 7h.01M15 7h.01"/></svg>
+          </span>
+          RailPulse
+        </a>
+        <p class="footer-desc">Indian Railways route search, live running status, vacant berth scans, PNR confirmation outlook and optional Gmail reports.</p>
+      </div>
+
+      <div class="footer-col">
+        <h3>Tools</h3>
+        <ul class="footer-links">
+          <li><button type="button" class="footer-link" data-go-tab="report" data-go-mode="route">Search trains (From → To)</button></li>
+          <li><button type="button" class="footer-link" data-go-tab="report" data-go-mode="number">Live train status</button></li>
+          <li><button type="button" class="footer-link" data-go-tab="vacant">Vacant berths &amp; station board</button></li>
+          <li><button type="button" class="footer-link" data-go-tab="watchers">PNR status</button></li>
+        </ul>
+      </div>
+
+      <div class="footer-col">
+        <h3>Account &amp; status</h3>
+        <ul class="footer-links">
+          <li><button type="button" class="footer-link" id="footerHomeBtn">Home page</button></li>
+          <li><button type="button" class="footer-link" id="footerSignInBtn">Sign in (optional for Gmail)</button></li>
+        </ul>
+        <div class="footer-status" id="footerHealth">Supabase Auth · IRCTC.dev · Groq · Gmail SMTP</div>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>© 2026 RailPulse — Indian Railways live companion</span>
+      <span>Live data powered by IRCTC.dev · Timings and delays are subject to railway updates</span>
+    </div>
+  </footer>
+
+  <script>
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+
+    const todayIso = new Date().toISOString().slice(0, 10);
+    document.getElementById('rDate').value = todayIso;
+
+    document.querySelectorAll('.chip-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.getElementById('trainNo').value = btn.dataset.train;
+      });
+    });
+
+    document.getElementById('swapStationsBtn').addEventListener('click', () => {
+      const fromEl = document.getElementById('rFrom');
+      const toEl = document.getElementById('rTo');
+      const tmpVal = fromEl.value;
+      const tmpCode = fromEl.dataset.code || '';
+      fromEl.value = toEl.value;
+      fromEl.dataset.code = toEl.dataset.code || '';
+      toEl.value = tmpVal;
+      toEl.dataset.code = tmpCode;
+    });
+
+    function attachStationAutocomplete(inputId, menuId) {
+      const input = document.getElementById(inputId);
+      const menu = document.getElementById(menuId);
+      if (!input || !menu) return;
+
+      let timer = null;
+      let activeIdx = -1;
+      let items = [];
+
+      const close = () => {
+        menu.classList.add('hidden');
+        menu.innerHTML = '';
+        items = [];
+        activeIdx = -1;
+      };
+
+      const selectItem = (item) => {
+        input.value = `${item.name} (${item.code})`;
+        input.dataset.code = item.code;
+        close();
+      };
+
+      const render = (list) => {
+        items = list;
+        activeIdx = -1;
+        if (!list.length) {
+          menu.innerHTML = '<div class="muted" style="padding:8px 10px;">No matching stations found</div>';
+          menu.classList.remove('hidden');
+          return;
+        }
+        menu.innerHTML = list.map((s, idx) => `
+          <button type="button" class="ac-item" data-idx="${idx}">
+            <span>
+              <span class="ac-name">${esc(s.name)}</span>
+              ${s.state ? `<span class="ac-state">${esc(s.state)}</span>` : ''}
+            </span>
+            <span class="ac-code">${esc(s.code)}</span>
+          </button>
+        `).join('');
+        menu.classList.remove('hidden');
+        menu.querySelectorAll('.ac-item').forEach((btn) => {
+          btn.addEventListener('mousedown', (ev) => {
+            ev.preventDefault();
+            selectItem(items[Number(btn.dataset.idx)]);
+          });
+        });
+      };
+
+      input.addEventListener('input', () => {
+        input.dataset.code = '';
+        const q = input.value.trim();
+        clearTimeout(timer);
+        if (q.length < 2) {
+          close();
+          return;
+        }
+        timer = setTimeout(async () => {
+          try {
+            const res = await fetch(`/api/stations?q=${encodeURIComponent(q)}`);
+            const data = await res.json();
+            if (document.activeElement === input) {
+              render(data.stations || []);
+            }
+          } catch {
+            close();
+          }
+        }, 260);
+      });
+
+      input.addEventListener('keydown', (e) => {
+        if (menu.classList.contains('hidden') || !items.length) return;
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          activeIdx = (activeIdx + 1) % items.length;
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          activeIdx = (activeIdx - 1 + items.length) % items.length;
+        } else if (e.key === 'Enter' && activeIdx >= 0) {
+          e.preventDefault();
+          selectItem(items[activeIdx]);
+          return;
+        } else if (e.key === 'Escape') {
+          close();
+          return;
+        } else {
+          return;
+        }
+        menu.querySelectorAll('.ac-item').forEach((el, i) => {
+          el.classList.toggle('active', i === activeIdx);
+        });
+      });
+
+      input.addEventListener('blur', () => setTimeout(close, 150));
+    }
+
+    attachStationAutocomplete('rFrom', 'rFromMenu');
+    attachStationAutocomplete('rTo', 'rToMenu');
+    attachStationAutocomplete('sCode', 'sCodeMenu');
+
+    let lastSearchContext = null;
+
+    function setUnifiedMode(mode) {
+      const isRoute = mode === 'route';
+      document.getElementById('modeRouteBtn').classList.toggle('active', isRoute);
+      document.getElementById('modeRouteBtn').setAttribute('aria-selected', String(isRoute));
+      document.getElementById('modeNumberBtn').classList.toggle('active', !isRoute);
+      document.getElementById('modeNumberBtn').setAttribute('aria-selected', String(!isRoute));
+
+      document.getElementById('rescueForm').classList.toggle('hidden', !isRoute);
+      document.getElementById('workflowForm').classList.toggle('hidden', isRoute);
+      document.getElementById('searchResultsPane').classList.toggle('hidden', !isRoute);
+      document.getElementById('liveResultsPane').classList.toggle('hidden', isRoute);
+
+      const backBar = document.getElementById('backToSearchBar');
+      if (!isRoute && lastSearchContext) {
+        document.getElementById('backSearchMeta').textContent = lastSearchContext.label;
+        backBar.classList.remove('hidden');
+      } else {
+        backBar.classList.add('hidden');
+      }
+    }
+
+    document.getElementById('modeRouteBtn').addEventListener('click', () => setUnifiedMode('route'));
+    document.getElementById('modeNumberBtn').addEventListener('click', () => setUnifiedMode('number'));
+    document.getElementById('backToSearchBtn').addEventListener('click', () => {
+      setUnifiedMode('route');
+      document.getElementById('searchResultsPane').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+
+    let pendingTrackHints = null;
+
+    window.trackTrainFromSearch = (trainNo, fromCode = '', toCode = '', date = '', classType = '', trainName = '') => {
+      document.getElementById('trainNo').value = trainNo;
+      pendingTrackHints = {
+        fromStationCode: fromCode,
+        toStationCode: toCode,
+        date,
+        classType,
+        quota: document.getElementById('rQuota').value || 'GN',
+        trainName,
+      };
+      document.querySelectorAll('.nav-tab').forEach((b) => b.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+      document.querySelector('.nav-tab[data-tab="report"]').classList.add('active');
+      document.getElementById('tab-report').classList.add('active');
+      setUnifiedMode('number');
+      // Instant loading preview so the screen responds immediately on click
+      document.getElementById('reportKpis').innerHTML = [
+        `<div class="kpi-box"><div class="kpi-label">Train</div><div class="kpi-val">${esc(trainName || trainNo)}</div></div>`,
+        `<div class="kpi-box"><div class="kpi-label">Route</div><div class="kpi-val mono">${esc(fromCode && toCode ? `${fromCode} → ${toCode}` : 'Resolving')}</div></div>`,
+        `<div class="kpi-box"><div class="kpi-label">Current location</div><div class="kpi-val">Loading...</div></div>`,
+        `<div class="kpi-box"><div class="kpi-label">Status</div><div class="kpi-val">Fetching live</div></div>`,
+      ].join('');
+      document.getElementById('timelineTitle').textContent = `${trainName || 'Train'} (${trainNo})`;
+      document.getElementById('timelineMeta').textContent = 'Fetching live station timeline and schedule...';
+      const badgeEl = document.getElementById('timelineDelayBadge');
+      badgeEl.className = 'delay-pill ontime';
+      badgeEl.textContent = 'Loading';
+      document.getElementById('timelineOutput').innerHTML = '<div class="muted">Fetching live stops...</div>';
+      document.getElementById('liveResultsPane').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      document.getElementById('workflowForm').requestSubmit();
+    };
+
+    // Interactive 3D Hero Rig + Tilt Cards + Scroll Reveal
+    const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const heroRig = document.getElementById('hero3dRig');
+    const heroWrap = document.querySelector('.hero-3d-wrap');
+
+    if (heroRig && heroWrap && !reducedMotion) {
+      let rafId = null;
+      let targetRx = 4;
+      let targetRy = -4;
+      heroWrap.addEventListener('pointermove', (e) => {
+        const rect = heroWrap.getBoundingClientRect();
+        const px = (e.clientX - rect.left) / rect.width - 0.5;
+        const py = (e.clientY - rect.top) / rect.height - 0.5;
+        targetRx = -py * 11;
+        targetRy = px * 13;
+        if (rafId) return;
+        rafId = requestAnimationFrame(() => {
+          heroRig.style.setProperty('--rx', `${targetRx.toFixed(2)}deg`);
+          heroRig.style.setProperty('--ry', `${targetRy.toFixed(2)}deg`);
+          rafId = null;
+        });
+      });
+      heroWrap.addEventListener('pointerleave', () => {
+        heroRig.style.setProperty('--rx', '4deg');
+        heroRig.style.setProperty('--ry', '-4deg');
+      });
+    }
+
+    if (!reducedMotion) {
+      document.querySelectorAll('.tilt-card').forEach((card) => {
+        card.addEventListener('pointermove', (e) => {
+          const rect = card.getBoundingClientRect();
+          const px = (e.clientX - rect.left) / rect.width - 0.5;
+          const py = (e.clientY - rect.top) / rect.height - 0.5;
+          card.style.setProperty('--trx', `${(-py * 7).toFixed(2)}deg`);
+          card.style.setProperty('--try', `${(px * 8).toFixed(2)}deg`);
+          card.style.setProperty('--tz', '8px');
+        });
+        card.addEventListener('pointerleave', () => {
+          card.style.setProperty('--trx', '0deg');
+          card.style.setProperty('--try', '0deg');
+          card.style.setProperty('--tz', '0px');
+        });
+      });
+    }
+
+    let revealObserver = null;
+    function updateWalkRail() {
+      const section = document.getElementById('walkthroughSection');
+      const fill = document.getElementById('walkRailFill');
+      if (!section || !fill || reducedMotion) return;
+      const rect = section.getBoundingClientRect();
+      const viewH = window.innerHeight || 800;
+      const start = viewH * 0.78;
+      const total = rect.height || 1;
+      const progress = Math.max(0, Math.min(1, (start - rect.top) / total));
+      fill.style.transform = `scaleY(${progress.toFixed(3)})`;
+    }
+
+    let scrollRaf = null;
+    window.addEventListener('scroll', () => {
+      if (document.getElementById('homeView').classList.contains('hidden')) return;
+      if (scrollRaf) return;
+      scrollRaf = requestAnimationFrame(() => {
+        updateWalkRail();
+        scrollRaf = null;
+      });
+    }, { passive: true });
+
+    function triggerHomeReveals() {
+      const items = document.querySelectorAll('#homeView .reveal-3d, #homeView .walk-row');
+      if (reducedMotion || typeof IntersectionObserver === 'undefined') {
+        items.forEach((el) => el.classList.add('in-view'));
+        const fill = document.getElementById('walkRailFill');
+        if (fill) fill.style.transform = 'scaleY(1)';
+        return;
+      }
+      if (revealObserver) revealObserver.disconnect();
+      revealObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('in-view');
+              revealObserver.unobserve(entry.target);
+            }
+          });
+        },
+        { threshold: 0.14, rootMargin: '0px 0px -36px 0px' }
+      );
+      items.forEach((el, idx) => {
+        el.style.transitionDelay = el.classList.contains('walk-row') ? '40ms' : `${(idx % 4) * 70}ms`;
+        const rect = el.getBoundingClientRect();
+        if (rect.top < window.innerHeight && rect.bottom > 0) {
+          el.classList.add('in-view');
+        } else {
+          revealObserver.observe(el);
+        }
+      });
+      updateWalkRail();
+    }
+
+    function openAuthScreen() {
+      document.getElementById('appView').classList.add('hidden');
+      document.getElementById('homeView').classList.remove('hidden');
+      document.querySelectorAll('.nav-tab').forEach((b) => b.classList.remove('active'));
+      document.querySelectorAll('#homeView .reveal-3d, #homeView .walk-row').forEach((el) => el.classList.add('in-view'));
+      document.getElementById('authCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      document.getElementById('googleLoginBtn')?.focus();
+    }
+
+    document.getElementById('openSignInBtn').addEventListener('click', openAuthScreen);
+    ['rSignInHint', 'wSignInHint', 'cSignInHint', 'footerSignInBtn'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('click', openAuthScreen);
+    });
+
+    function showHomeView(e) {
+      if (e) e.preventDefault();
+      document.getElementById('appView').classList.add('hidden');
+      document.getElementById('homeView').classList.remove('hidden');
+      document.querySelectorAll('.nav-tab').forEach((b) => b.classList.remove('active'));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      requestAnimationFrame(triggerHomeReveals);
+    }
+    document.getElementById('brandHomeLink')?.addEventListener('click', showHomeView);
+    document.getElementById('footerBrandLink')?.addEventListener('click', showHomeView);
+    document.getElementById('footerHomeBtn')?.addEventListener('click', showHomeView);
+
+    document.querySelectorAll('[data-go-tab]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const tab = el.dataset.goTab;
+        const mode = el.dataset.goMode;
+        document.getElementById('homeView').classList.add('hidden');
+        document.getElementById('appView').classList.remove('hidden');
+        document.querySelectorAll('.nav-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+        document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === `tab-${tab}`));
+        if (tab === 'report' && mode) setUnifiedMode(mode);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    });
+
+    document.getElementById('homePreviewBtn').addEventListener('click', () => {
+      const previewNo = document.getElementById('homePreviewTrain').value.trim();
+      if (previewNo) document.getElementById('trainNo').value = previewNo;
+      document.getElementById('homeView').classList.add('hidden');
+      document.getElementById('appView').classList.remove('hidden');
+      document.querySelectorAll('.nav-tab').forEach((b) => b.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+      document.querySelector('.nav-tab[data-tab="report"]').classList.add('active');
+      document.getElementById('tab-report').classList.add('active');
+      setUnifiedMode('number');
+      document.getElementById('workflowForm').requestSubmit();
+    });
+
+    document.getElementById('toggleEmailAuthBtn').addEventListener('click', () => {
+      document.getElementById('emailAuthWrap').classList.toggle('hidden');
+    });
+
+    function toSentenceLabel(rawTitle) {
+      const clean = String(rawTitle || '').replace(/[:#*]/g, '').trim().toLowerCase();
+      return clean ? clean.charAt(0).toUpperCase() + clean.slice(1) : 'Summary';
+    }
+
+    function renderSummaryCardsHtml(summaryText) {
+      const lines = String(summaryText || '').split(/\r?\n/);
+      const sections = [];
+      let current = { title: 'Summary', items: [] };
+
+      for (const raw of lines) {
+        const line = raw.trim();
+        if (!line) continue;
+        const cleaned = line.replace(/\*\*/g, '');
+        if (/^[-*•]\s+/.test(cleaned)) {
+          current.items.push(cleaned.replace(/^[-*•]\s+/, ''));
+        } else if (/^[A-Z0-9\s/()&-]{3,42}$/.test(cleaned.replace(/[:#*]/g, '').trim())) {
+          if (current.items.length) sections.push(current);
+          current = { title: toSentenceLabel(cleaned), items: [] };
+        } else {
+          current.items.push(cleaned);
+        }
+      }
+      if (current.items.length) sections.push(current);
+      if (!sections.length) return `<p class="muted">${esc(summaryText)}</p>`;
+
+      return `<div class="summary-stack">${sections.map((sec) => `
+        <div class="summary-box">
+          <div class="summary-box-title">${esc(sec.title)}</div>
+          <ul class="bullet-list">${sec.items.map((item) => `<li>${esc(item)}</li>`).join('')}</ul>
+        </div>
+      `).join('')}</div>`;
+    }
+
+    function renderEmailCardHtml(email, railwayBundle, params, summaryText) {
+      const statusLabel = email.delivered ? 'Sent' : `Preview (${email.mode})`;
+      return `
+        <div class="email-card">
+          <div class="email-card-head">
+            <span style="font-weight:600;font-size:14px;">${esc(email.subject)}</span>
+            <span class="pf-pill" style="background:rgba(255,255,255,0.2);">${esc(statusLabel)}</span>
+          </div>
+          <div class="email-card-meta">
+            <span>To: ${esc(email.to || 'not set')}</span>
+            ${email.previewFile ? `<span class="mono">${esc(email.previewFile)}</span>` : ''}
+          </div>
+          <div class="email-card-body">${renderStructuredSummary(railwayBundle, params, summaryText)}</div>
+        </div>
+      `;
+    }
+
+    function delayBadgeHtml(delayMin, delayStr) {
+      const num = typeof delayMin === 'number' ? delayMin : Number.parseInt(String(delayStr || '0'), 10);
+      if (Number.isFinite(num) && num > 0) {
+        return `<span class="delay-pill late">${esc(num)} min Late</span>`;
+      }
+      if (Number.isFinite(num) && num < 0) {
+        return `<span class="delay-pill ontime">${esc(Math.abs(num))} min Early</span>`;
+      }
+      return `<span class="delay-pill ontime">${esc(delayStr || 'Right Time')}</span>`;
+    }
+
+    /**
+     * Render the vertical live station running timeline matching reference Screenshot 2.
+     */
+    function renderTimeline(railwayBundle, params) {
+      const live = railwayBundle.liveStatus?.data?.data || {};
+      const sched = railwayBundle.schedule?.data?.data || {};
+      const rawStops = Array.isArray(live.stops) ? live.stops : [];
+      const schedStations = Array.isArray(sched.stations)
+        ? sched.stations
+        : Array.isArray(sched.route)
+          ? sched.route
+          : [];
+
+      // Map lowercase station names -> code/scheduled times from schedule
+      const schedByName = new Map();
+      for (const s of schedStations) {
+        const key = String(s.name || s.stationName || '').toLowerCase().trim();
+        if (key) schedByName.set(key, s);
+      }
+
+      const stops = rawStops.length
+        ? rawStops
+        : schedStations.map((s, idx) => ({
+            stationCode: s.code || s.stationCode,
+            stationName: s.name || s.stationName,
+            day: s.day ?? (s.dayOffset !== undefined ? s.dayOffset + 1 : 1),
+            arrives: s.arrival,
+            departs: s.departure,
+            delayMin: 0,
+            delayStr: 'Scheduled',
+            status: idx === 0 ? 'current' : 'upcoming',
+            distanceKm: s.distanceKm,
+          }));
+
+      const trainName = live.trainName || live.train_name || sched.trainName || `Train ${params.trainNo}`;
+      const route = railwayBundle.resolvedRoute || {};
+      const routeText =
+        route.fromStationCode && route.toStationCode
+          ? `${route.fromStationCode} → ${route.toStationCode}`
+          : '';
+      const dist = live.totalDistanceKm || live.total_distance_km || sched.totalDistance;
+
+      document.getElementById('timelineTitle').textContent = `${trainName} (${params.trainNo})`;
+      document.getElementById('timelineMeta').textContent =
+        [routeText, `${stops.length} stops`, dist ? `${dist} km` : '', live.locationStatus || ''].filter(Boolean).join(' · ');
+
+      const topDelay = live.currentDelayMin ?? live.delay_in_minutes ?? 0;
+      const badgeEl = document.getElementById('timelineDelayBadge');
+      badgeEl.className = topDelay > 0 ? 'delay-pill late' : 'delay-pill ontime';
+      badgeEl.textContent =
+        topDelay > 0 ? `${topDelay} min Late` : live.locationStatus === 'yet to start' ? 'Yet to start' : 'On time';
+
+      const container = document.getElementById('timelineOutput');
+      if (!stops.length) {
+        container.innerHTML = '<div class="muted">No station stops returned for this train.</div>';
+        return;
+      }
+
+      const currentName = String(live.currentLocation || live.current_station_name || '').toLowerCase().trim();
+      let currentIdx = stops.findIndex((s) => s.status === 'current');
+      if (currentIdx === -1 && currentName) {
+        currentIdx = stops.findIndex(
+          (s) => String(s.stationName || '').toLowerCase().trim() === currentName
+        );
+      }
+
+      const trainIconSvg =
+        '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="14" rx="2"/><path d="M4 11h16M8 17l-2 4M16 17l2 4"/></svg>';
+
+      container.innerHTML = stops.map((stop, idx) => {
+        const nameKey = String(stop.stationName || '').toLowerCase().trim();
+        const matchSched = schedByName.get(nameKey);
+        const code = stop.stationCode || matchSched?.code || matchSched?.stationCode || '';
+        const isPassed =
+          stop.status === 'passed' || (currentIdx > 0 && idx < currentIdx && stop.status !== 'upcoming');
+        const isCurrent = stop.status === 'current' || idx === currentIdx;
+        const rowClass = isCurrent ? 'current' : isPassed ? 'passed' : 'upcoming';
+
+        const arrMain = stop.arrives || matchSched?.arrival || 'Source';
+        const depMain = stop.departs || matchSched?.departure || 'End';
+        const arrSub = matchSched?.arrival && matchSched.arrival !== arrMain ? matchSched.arrival : `Day ${stop.day || 1}`;
+        const depSub = matchSched?.departure && matchSched.departure !== depMain ? matchSched.departure : stop.date || (stop.distanceKm !== undefined ? `${stop.distanceKm} km` : '');
+
+        return `
+          <div class="timeline-stop ${rowClass}">
+            <span class="rail-node" aria-hidden="true">${isCurrent ? trainIconSvg : ''}</span>
+            <div class="stop-top">
+              <div class="stop-name">${esc(stop.stationName)}${code ? ` <span class="mono" style="color:var(--text-muted);font-weight:400;">(${esc(code)})</span>` : ''}</div>
+              <div class="stop-pills">
+                ${stop.platform ? `<span class="pf-pill">PF ${esc(stop.platform)}</span>` : ''}
+                ${delayBadgeHtml(stop.delayMin, stop.delayStr)}
+              </div>
+            </div>
+            <div class="stop-times">
+              <div class="time-col">
+                <div class="time-caption">Arrival</div>
+                <div class="time-main">${esc(arrMain)}</div>
+                <div class="time-sub">${esc(arrSub)}</div>
+              </div>
+              <div class="time-col right">
+                <div class="time-caption">Departure</div>
+                <div class="time-main">${esc(depMain)}</div>
+                <div class="time-sub">${esc(depSub)}</div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    let currentUser = null;
+    let supabaseClient = null;
+    let supabaseEnabled = false;
+    let googleProviderEnabled = false;
+    let lastSummaryText = '';
+
+    document.getElementById('copySummaryBtn').addEventListener('click', async () => {
+      if (!lastSummaryText) return;
+      await navigator.clipboard.writeText(lastSummaryText).catch(() => {});
+      const btn = document.getElementById('copySummaryBtn');
+      btn.textContent = 'Copied';
+      setTimeout(() => { btn.textContent = 'Copy summary'; }, 1500);
+    });
+
+    function renderAuthState(user) {
+      currentUser = user;
+      const home = document.getElementById('homeView');
+      const app = document.getElementById('appView');
+      const tabs = document.getElementById('appNavTabs');
+      const pill = document.getElementById('userPill');
+      const signInBtn = document.getElementById('openSignInBtn');
+      const skipEmail = document.getElementById('skipEmail');
+      const rSendEmail = document.getElementById('rSendEmail');
+      const cSendEmail = document.getElementById('cSendEmail');
+      const hints = ['rSignInHint', 'wSignInHint', 'cSignInHint'].map((id) => document.getElementById(id));
+
+      tabs.classList.remove('hidden');
+      home.classList.add('hidden');
+      app.classList.remove('hidden');
+
+      if (user) {
+        pill.classList.remove('hidden');
+        signInBtn.classList.add('hidden');
+        document.getElementById('userAvatar').textContent = String(user.name || user.email || 'U').trim().charAt(0).toUpperCase();
+        document.getElementById('userEmail').textContent = user.email;
+        document.querySelectorAll('.userEmailLabel').forEach((el) => { el.textContent = user.email; });
+        skipEmail.disabled = false;
+        skipEmail.checked = false;
+        rSendEmail.disabled = false;
+        cSendEmail.disabled = false;
+        hints.forEach((el) => el?.classList.add('hidden'));
+      } else {
+        pill.classList.add('hidden');
+        signInBtn.classList.remove('hidden');
+        document.querySelectorAll('.userEmailLabel').forEach((el) => { el.textContent = 'Preview only'; });
+        skipEmail.checked = true;
+        skipEmail.disabled = true;
+        rSendEmail.checked = false;
+        rSendEmail.disabled = true;
+        cSendEmail.checked = false;
+        cSendEmail.disabled = true;
+        hints.forEach((el) => el?.classList.remove('hidden'));
+      }
+      loadHealth();
+    }
+
+    async function exchangeSupabaseSession(accessToken) {
+      const data = await postJson('/api/auth/supabase-session', { accessToken });
+      if (window.location.hash || window.location.search.includes('code=')) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+      renderAuthState(data.user);
+    }
+
+    document.getElementById('googleLoginBtn').addEventListener('click', async () => {
+      const fb = document.getElementById('googleFeedback');
+      fb.style.color = '';
+      fb.textContent = '';
+      if (!supabaseEnabled || !supabaseClient) {
+        fb.textContent = 'Supabase is not configured in .env';
+        return;
+      }
+      fb.textContent = 'Redirecting to Google';
+      const { error } = await supabaseClient.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: window.location.origin },
+      });
+      if (error) {
+        fb.style.color = 'var(--red)';
+        fb.textContent = error.message;
+      }
+    });
+
+    document.getElementById('magicLinkBtn').addEventListener('click', async () => {
+      const err = document.getElementById('inError');
+      err.style.color = '';
+      err.textContent = '';
+      const email = document.getElementById('inEmail').value.trim();
+      if (!email) {
+        err.textContent = 'Enter your email address first';
+        return;
+      }
+      if (!supabaseEnabled || !supabaseClient) {
+        err.textContent = 'Supabase is not configured';
+        return;
+      }
+      try {
+        const { error } = await supabaseClient.auth.signInWithOtp({
+          email,
+          options: { emailRedirectTo: window.location.origin },
+        });
+        if (error) throw error;
+        err.style.color = 'var(--green)';
+        err.textContent = `Sign-in link sent to ${email}`;
+      } catch (ex) {
+        err.textContent = ex.message;
+      }
+    });
+
+    document.getElementById('showSignInBtn').addEventListener('click', () => {
+      document.getElementById('showSignInBtn').classList.add('active');
+      document.getElementById('showSignUpBtn').classList.remove('active');
+      document.getElementById('signInForm').classList.remove('hidden');
+      document.getElementById('signUpForm').classList.add('hidden');
+    });
+    document.getElementById('showSignUpBtn').addEventListener('click', () => {
+      document.getElementById('showSignUpBtn').classList.add('active');
+      document.getElementById('showSignInBtn').classList.remove('active');
+      document.getElementById('signUpForm').classList.remove('hidden');
+      document.getElementById('signInForm').classList.add('hidden');
+    });
+
+    async function postJson(url, payload) {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok || data.ok === false) {
+        throw new Error(data.error || `Request failed (${res.status})`);
+      }
+      return data;
+    }
+
+    document.getElementById('signInForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = document.getElementById('inError');
+      err.style.color = '';
+      err.textContent = '';
+      const email = document.getElementById('inEmail').value.trim();
+      const password = document.getElementById('inPass').value;
+      try {
+        if (supabaseEnabled && supabaseClient) {
+          const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+          if (error) throw error;
+          if (data?.session?.access_token) {
+            await exchangeSupabaseSession(data.session.access_token);
+            return;
+          }
+        }
+        const data = await postJson('/api/auth/signin', { email, password });
+        renderAuthState(data.user);
+      } catch (ex) {
+        err.textContent = ex.message;
+      }
+    });
+
+    document.getElementById('signUpForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = document.getElementById('upError');
+      err.style.color = '';
+      err.textContent = '';
+      const name = document.getElementById('upName').value.trim();
+      const email = document.getElementById('upEmail').value.trim();
+      const password = document.getElementById('upPass').value;
+      try {
+        if (supabaseEnabled && supabaseClient) {
+          const { data, error } = await supabaseClient.auth.signUp({
+            email,
+            password,
+            options: {
+              data: { full_name: name || email.split('@')[0] },
+              emailRedirectTo: window.location.origin,
+            },
+          });
+          if (error) throw error;
+          if (data?.session?.access_token) {
+            await exchangeSupabaseSession(data.session.access_token);
+          } else {
+            err.style.color = 'var(--green)';
+            err.textContent = 'Confirmation email sent — check your inbox';
+          }
+          return;
+        }
+        const data = await postJson('/api/auth/signup', { name, email, password });
+        renderAuthState(data.user);
+      } catch (ex) {
+        err.textContent = ex.message;
+      }
+    });
+
+    document.getElementById('signOutBtn').addEventListener('click', async () => {
+      if (supabaseClient) await supabaseClient.auth.signOut().catch(() => {});
+      await postJson('/api/auth/signout', {});
+      lastSearchContext = null;
+      renderAuthState(null);
+    });
+
+    document.querySelectorAll('.nav-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.getElementById('homeView').classList.add('hidden');
+        document.getElementById('appView').classList.remove('hidden');
+        document.querySelectorAll('.nav-tab').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
+      });
+    });
+
+    async function loadHealth() {
+      try {
+        const res = await fetch('/health');
+        const data = await res.json();
+        document.getElementById('footerHealth').textContent =
+          `Railway: ${data.configured.railway ? data.railwayProvider : 'mock'} · Groq: ${data.configured.groq ? 'live' : 'mock'} · Gmail: ${data.configured.gmail ? 'live' : 'preview'}`;
+      } catch {
+        // leave default footer text
+      }
+    }
+
+    /**
+     * Render structured, scannable Train Summary cards directly from API data
+     * (replacing raw ALL-CAPS text bullets and cut-off status phrases).
+     */
+    function renderStructuredSummary(railwayBundle, params, aiSummaryText) {
+      const live = railwayBundle.liveStatus?.data?.data || {};
+      const sched = railwayBundle.schedule?.data?.data || {};
+      const route = railwayBundle.resolvedRoute || {};
+      const fare = railwayBundle.fare || {};
+
+      const trainName = live.trainName || live.train_name || sched.trainName || '';
+      const trainNo = live.trainNumber || live.train_number || params.trainNo;
+      const locName = live.currentLocation || live.current_station_name || '';
+      const locState = live.locationStatus || live.status_as_of || '';
+      const statusText =
+        locState && locName && /from|at|near/i.test(locState) && !locState.toLowerCase().includes(locName.toLowerCase())
+          ? `${locState.charAt(0).toUpperCase() + locState.slice(1)} ${locName}`
+          : locState || locName || 'Status unavailable';
+
+      const delayNum = live.currentDelayMin ?? live.delay_in_minutes ?? 0;
+      const delayBadge = delayBadgeHtml(delayNum, live.currentDelayStr);
+
+      // Schedule details
+      const stations = Array.isArray(sched.stations)
+        ? sched.stations
+        : Array.isArray(sched.route)
+          ? sched.route
+          : [];
+      const fromCode = route.fromStationCode || stations[0]?.code || stations[0]?.stationCode || '';
+      const toCode = route.toStationCode || stations[stations.length - 1]?.code || stations[stations.length - 1]?.stationCode || '';
+      const runDaysRaw = Array.isArray(sched.runningDays || sched.runDays)
+        ? (sched.runningDays || sched.runDays).map((d) => String(d).slice(0, 3).toLowerCase())
+        : [];
+      const allDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      const dayChips = runDaysRaw.length
+        ? `<div class="day-row" style="margin-bottom:10px;">${allDays.map((d) => `<span class="day-chip ${runDaysRaw.includes(d.toLowerCase()) ? 'on' : ''}">${d}</span>`).join('')}</div>`
+        : '';
+
+      const keyStops = stations.slice(0, 14).map((s) => s.code || s.stationCode || '').filter(Boolean);
+      const stopChips = keyStops.length
+        ? `<div class="stop-chip-row">${keyStops.map((c) => `<span class="stop-chip">${esc(c)}</span>`).join('')}</div>`
+        : `<div class="muted">${stations.length} station stops loaded</div>`;
+
+      const dist = live.totalDistanceKm || live.total_distance_km || sched.totalDistance;
+      const schedMeta = [dist ? `${dist} km` : '', stations.length ? `${stations.length} stops` : ''].filter(Boolean).join(' · ');
+
+      // Seat availability details
+      const availRaw = railwayBundle.seatAvailability?.data;
+      const availList = Array.isArray(availRaw?.availability)
+        ? availRaw.availability
+        : Array.isArray(availRaw?.data)
+          ? availRaw.data
+          : [];
+      const activeClass = route.classType || availRaw?.class || params.classType || '3A';
+      const activeQuota = route.quota || availRaw?.quota || params.quota || 'GN';
+      const matchedFare = Array.isArray(fare.fares)
+        ? fare.fares.find((f) => String(f.class).toUpperCase() === String(activeClass).toUpperCase())
+        : null;
+      const availHeaderMeta = `${activeClass} · ${activeQuota}${matchedFare?.totalFare ? ` · ₹${matchedFare.totalFare}` : ''}`;
+
+      const availBody = railwayBundle.seatAvailability?.skipped
+        ? `<div class="muted">${esc(railwayBundle.seatAvailability.reason)}</div>`
+        : availList.length
+          ? `<div class="avail-list">${availList.slice(0, 5).map((slot) => {
+              const st = String(slot.status || slot.current_status || 'Unavailable');
+              const cls = /AVAIL|CNF/i.test(st) ? 'ontime' : /RAC/i.test(st) ? 'rac' : 'late';
+              return `<div class="avail-row"><span class="mono">${esc(slot.date || '')}</span><span class="delay-pill ${cls}">${esc(st)}</span></div>`;
+            }).join('')}</div>`
+          : `<div class="muted">${esc(railwayBundle.seatAvailability?.error || 'No seat availability returned.')}</div>`;
+
+      // Extract optional concise tip line from Groq summary
+      const tipMatch = String(aiSummaryText || '').match(/[-*•]\s*Tip:\s*(.+)/i);
+      const tipHtml = tipMatch
+        ? `<div class="tip-strip"><strong>Tip:</strong> ${esc(tipMatch[1].replace(/\*\*/g, '').trim())}</div>`
+        : '';
+
+      return `
+        <div class="ts-stack">
+          <div class="ts-section">
+            <div class="ts-head">
+              <span class="ts-title">Live status</span>
+              ${delayBadge}
+            </div>
+            <div class="kv-list">
+              <div class="kv-row"><span class="kv-key">Train</span><span class="kv-val"><span class="mono">${esc(trainNo)}</span>${trainName ? ` · ${esc(trainName)}` : ''}</span></div>
+              <div class="kv-row"><span class="kv-key">Status</span><span class="kv-val">${esc(statusText)}</span></div>
+              ${live.lastUpdated ? `<div class="kv-row"><span class="kv-key">Updated</span><span class="kv-val mono">${esc(live.lastUpdated)}</span></div>` : ''}
+            </div>
+          </div>
+
+          <div class="ts-section">
+            <div class="ts-head">
+              <span class="ts-title">Schedule</span>
+              <span class="ts-meta mono">${esc(schedMeta)}</span>
+            </div>
+            ${fromCode && toCode ? `<div class="route-mini"><span class="route-mini-code">${esc(fromCode)}</span><div class="route-mini-line"></div><span class="route-mini-code">${esc(toCode)}</span></div>` : ''}
+            ${dayChips}
+            ${stopChips}
+          </div>
+
+          <div class="ts-section">
+            <div class="ts-head">
+              <span class="ts-title">Seat availability</span>
+              <span class="ts-meta mono">${esc(availHeaderMeta)}</span>
+            </div>
+            ${availBody}
+          </div>
+
+          ${tipHtml}
+        </div>
+      `;
+    }
+
+    // TAB 1: Live train status + timeline + summary + Gmail
+    document.getElementById('workflowForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('runBtn');
+      const errBox = document.getElementById('errorBox');
+      const hints = pendingTrackHints;
+      pendingTrackHints = null;
+      const shouldSkipEmail = !currentUser || document.getElementById('skipEmail').checked;
+      errBox.textContent = '';
+      btn.disabled = true;
+      btn.textContent = 'Tracking...';
+      try {
+        const data = await postJson('/webhook/train-status', {
+          trainNo: document.getElementById('trainNo').value.trim(),
+          ...(hints?.fromStationCode ? { fromStationCode: hints.fromStationCode } : {}),
+          ...(hints?.toStationCode ? { toStationCode: hints.toStationCode } : {}),
+          ...(hints?.date ? { date: hints.date } : {}),
+          ...(hints?.classType ? { classType: hints.classType } : {}),
+          ...(hints?.quota ? { quota: hints.quota } : {}),
+          skipEmail: shouldSkipEmail,
+          skipAvailability: shouldSkipEmail,
+          fast: shouldSkipEmail,
+          forceMock: document.getElementById('forceMock').checked,
+        });
+
+        const railway = data.steps.railway;
+        const live = railway.liveStatus?.data?.data || {};
+        const route = railway.resolvedRoute || {};
+        const routeLabel =
+          route.fromStationCode && route.toStationCode
+            ? `${route.fromStationCode} → ${route.toStationCode}`
+            : 'Live stops';
+
+        document.getElementById('reportKpis').innerHTML = [
+          `<div class="kpi-box"><div class="kpi-label">Train</div><div class="kpi-val">${esc(live.trainName || live.train_name || data.params.trainNo)}</div></div>`,
+          `<div class="kpi-box"><div class="kpi-label">Route</div><div class="kpi-val mono">${esc(routeLabel)}</div></div>`,
+          `<div class="kpi-box"><div class="kpi-label">Current location</div><div class="kpi-val">${esc(live.currentLocation || live.current_station_name || 'N/A')}</div></div>`,
+          `<div class="kpi-box"><div class="kpi-label">Loaded in</div><div class="kpi-val mono">${esc(data.timingsMs.total)} ms</div></div>`,
+        ].join('');
+
+        renderTimeline(railway, data.params);
+
+        lastSummaryText = data.steps.groq.summary;
+        document.getElementById('copySummaryBtn').classList.remove('hidden');
+        document.getElementById('summaryOutput').innerHTML = renderStructuredSummary(railway, data.params, data.steps.groq.summary);
+        document.getElementById('emailOutput').innerHTML = renderEmailCardHtml(data.steps.email, railway, data.params, data.steps.groq.summary);
+
+        // Phase 2: hydrate seat availability in background so slow upstream doesn't block live status
+        if (railway.seatAvailability?.deferred && route.fromStationCode && route.toStationCode) {
+          const reqTrain = data.params.trainNo;
+          const q = new URLSearchParams({
+            trainNo: reqTrain,
+            from: route.fromStationCode,
+            to: route.toStationCode,
+            date: route.date || '',
+            class: hints?.classType || '',
+            quota: route.quota || 'GN',
+            forceMock: document.getElementById('forceMock').checked ? 'true' : 'false',
+          });
+          fetch(`/api/availability?${q.toString()}`)
+            .then((r) => r.json())
+            .then((av) => {
+              if (document.getElementById('trainNo').value.trim() !== reqTrain) return;
+              railway.seatAvailability = av.seatAvailability || { ok: false, error: 'Seat availability unavailable.' };
+              if (av.classType) railway.resolvedRoute.classType = av.classType;
+              document.getElementById('summaryOutput').innerHTML = renderStructuredSummary(railway, data.params, data.steps.groq.summary);
+            })
+            .catch(() => {
+              if (document.getElementById('trainNo').value.trim() !== reqTrain) return;
+              railway.seatAvailability = { ok: false, error: 'Seat availability timed out.' };
+              document.getElementById('summaryOutput').innerHTML = renderStructuredSummary(railway, data.params, data.steps.groq.summary);
+            });
+        }
+      } catch (err) {
+        errBox.textContent = err.message;
+        document.getElementById('reportKpis').innerHTML = '';
+        document.getElementById('timelineTitle').textContent = 'Station timeline';
+        document.getElementById('timelineMeta').textContent = 'Could not load train data';
+        const badgeEl = document.getElementById('timelineDelayBadge');
+        badgeEl.className = 'delay-pill late';
+        badgeEl.textContent = 'Invalid train';
+        document.getElementById('timelineOutput').innerHTML = `<div class="muted">${esc(err.message)}</div>`;
+        document.getElementById('summaryOutput').innerHTML = '<div class="muted">No summary generated.</div>';
+        document.getElementById('emailOutput').innerHTML = '<div class="muted">No email sent for an invalid train number.</div>';
+        document.getElementById('copySummaryBtn').classList.add('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Track';
+      }
+    });
+
+    // TAB 2: Train search & Waitlist rescue (IRCTC/ConfirmTkt style cards)
+    document.getElementById('rescueForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('rescueBtn');
+      const errBox = document.getElementById('rescueError');
+      errBox.textContent = '';
+      btn.disabled = true;
+      btn.textContent = 'Searching';
+      try {
+        const fromEl = document.getElementById('rFrom');
+        const toEl = document.getElementById('rTo');
+        const data = await postJson('/api/rescue', {
+          fromStationCode: fromEl.dataset.code || fromEl.value.trim(),
+          toStationCode: toEl.dataset.code || toEl.value.trim(),
+          date: document.getElementById('rDate').value,
+          classType: document.getElementById('rClass').value,
+          quota: document.getElementById('rQuota').value,
+          sendEmail: Boolean(currentUser && document.getElementById('rSendEmail').checked),
+        });
+
+        document.getElementById('rescueSummary').innerHTML =
+          renderSummaryCardsHtml(data.recommendation.summary) +
+          (data.email ? `<div class="summary-box" style="margin-top:12px;">Email sent to <strong>${esc(data.email.to)}</strong> (${esc(data.email.mode)})</div>` : '');
+
+        if (!data.candidates.length) {
+          lastSearchContext = null;
+          document.getElementById('rescueTableWrap').innerHTML =
+            `<div class="muted">No trains found between ${esc(data.route.fromStationCode)} and ${esc(data.route.toStationCode)} on ${esc(data.route.date)}. Pick a station from the dropdown suggestions.</div>`;
+        } else {
+          lastSearchContext = {
+            label: `${data.route.fromStationCode} → ${data.route.toStationCode} · ${data.route.date} · ${data.totalFound} train(s)`,
+          };
+          const allDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+          const rateLimitNote = data.rateLimited
+            ? ' · Seat availability hit the free API rate limit (10/min); retry in a minute.'
+            : '';
+          document.getElementById('rescueTableWrap').innerHTML = `
+            <div class="muted" style="margin-bottom:10px;">Showing ${data.candidates.length} of ${esc(data.totalFound)} train(s) · <span class="mono">${esc(data.route.fromStationCode)} → ${esc(data.route.toStationCode)}</span> · <span class="mono">${esc(data.route.date)}</span>${esc(rateLimitNote)}</div>
+            <div class="train-cards-list">
+              ${data.candidates.map((t) => {
+                const runSet = new Set((t.runningDays || []).map((d) => String(d).slice(0, 3).toLowerCase()));
+                const daysHtml = runSet.size
+                  ? `<div class="day-row" style="margin-bottom:10px;">${allDays.map((d) => `<span class="day-chip ${runSet.has(d.toLowerCase()) ? 'on' : ''}">${d[0]}</span>`).join('')}</div>`
+                  : '';
+                const firstAvail = t.availability?.[0];
+                const fareTiles = t.fares.length
+                  ? t.fares.map((f) => {
+                      const matchesChecked = String(f.class).toUpperCase() === String(t.checkedClass).toUpperCase();
+                      const st = matchesChecked && firstAvail ? String(firstAvail.status || firstAvail.current_status || '') : 'Class fare';
+                      const cls = !matchesChecked || !firstAvail ? '' : /AVAIL|CNF/i.test(st) ? 'ok' : /RAC/i.test(st) ? 'rac' : 'wl';
+                      return `<div class="fare-tile ${cls}">
+                        <div class="fare-top"><span>${esc(f.class)}</span><span>₹${esc(f.totalFare)}</span></div>
+                        <div class="fare-status">${esc(st)}</div>
+                      </div>`;
+                    }).join('')
+                  : firstAvail
+                    ? `<div class="fare-tile ${/AVAIL|CNF/i.test(firstAvail.status || '') ? 'ok' : /RAC/i.test(firstAvail.status || '') ? 'rac' : 'wl'}">
+                        <div class="fare-top"><span>${esc(t.checkedClass || 'Seat')}</span></div>
+                        <div class="fare-status">${esc(firstAvail.status || firstAvail.current_status)}</div>
+                      </div>`
+                    : '<span class="muted">Use Track live for real-time status and schedule</span>';
+
+                return `
+                  <div class="train-result-card">
+                    <div class="trc-head">
+                      <div>
+                        <span class="trc-title"><span class="mono">${esc(t.trainNo)}</span> ${esc(t.trainName)}</span>
+                        ${t.trainType ? `<span class="trc-type">${esc(t.trainType)}</span>` : ''}
+                      </div>
+                      <button type="button" class="btn-track-live" onclick="trackTrainFromSearch('${esc(t.trainNo)}','${esc(t.fromStation || data.route.fromStationCode)}','${esc(t.toStation || data.route.toStationCode)}','${esc(data.route.date)}','${esc(t.checkedClass || '')}','${esc(String(t.trainName || '').replace(/'/g, ''))}')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>Track live</button>
+                    </div>
+                    <div class="trc-schedule">
+                      <div>
+                        <div class="trc-time">${esc(t.departure || '-')}</div>
+                        <div class="trc-stn">${esc(t.fromStation || data.route.fromStationCode)}</div>
+                      </div>
+                      <div class="trc-mid">
+                        <div class="trc-dur mono">${esc(t.duration || '-')}${t.halts !== null ? ` · ${esc(t.halts)} halts` : ''}</div>
+                        <div class="trc-line"></div>
+                      </div>
+                      <div style="text-align:right;">
+                        <div class="trc-time">${esc(t.arrival || '-')}</div>
+                        <div class="trc-stn">${esc(t.toStation || data.route.toStationCode)}</div>
+                      </div>
+                    </div>
+                    ${daysHtml}
+                    <div class="trc-fares">${fareTiles}</div>
+                  </div>
+                `;
+              }).join('')}
+            </div>`;
+        }
+      } catch (err) {
+        errBox.textContent = err.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Search';
+      }
+    });
+
+    // TAB 3: Chart & station
+    document.getElementById('chartForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('chartBtn');
+      const errBox = document.getElementById('chartError');
+      errBox.textContent = '';
+      btn.disabled = true;
+      try {
+        const data = await postJson('/api/chart-vacant', {
+          trainNo: document.getElementById('cTrain').value.trim(),
+          sendEmail: Boolean(currentUser && document.getElementById('cSendEmail').checked),
+        });
+        const c = data.chart;
+        const berthsHtml = (c.vacantBerths || []).length
+          ? `<table><thead><tr><th>Coach</th><th>Berth</th><th>Class</th><th>Segment</th></tr></thead><tbody>
+              ${c.vacantBerths.slice(0, 12).map((b) => `<tr><td class="mono">${esc(b.coach)}</td><td class="mono">${esc(b.berthNo)} ${esc(b.berthType || '')}</td><td>${esc(b.class)}</td><td class="mono">${esc(b.from)} → ${esc(b.to)}</td></tr>`).join('')}
+            </tbody></table>`
+          : '';
+        document.getElementById('chartOutput').innerHTML =
+          `<div class="summary-box" style="margin-bottom:12px;">Origin <strong>${esc(c.boardingStation || '-')}</strong> · Chart prepared <strong>${esc(c.chartStatus?.isChartPrepared)}</strong> · Vacant <strong>${esc(c.totalVacantBerths ?? 0)}</strong></div>` +
+          renderSummaryCardsHtml(data.summary.summary) +
+          berthsHtml;
+      } catch (err) {
+        errBox.textContent = err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('stationForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('stationBtn');
+      const errBox = document.getElementById('stationError');
+      errBox.textContent = '';
+      btn.disabled = true;
+      try {
+        const sEl = document.getElementById('sCode');
+        const data = await postJson('/api/station-board', {
+          stationCode: sEl.dataset.code || sEl.value.trim(),
+        });
+        const trains = (data.board?.trains || []).slice(0, 15);
+        document.getElementById('stationTableWrap').innerHTML = `
+          <div class="muted">${esc(data.board?.stationName || '')} — ${trains.length} of ${esc(data.board?.totalTrains ?? trains.length)} trains</div>
+          <table>
+            <thead><tr><th>Train</th><th>Route</th><th class="num">Platform</th><th class="num">Time / delay</th></tr></thead>
+            <tbody>
+              ${trains.map((t) => {
+                const slot = t.arrival || t.departure || {};
+                const delay = slot.delayMin ?? 0;
+                return `<tr>
+                  <td><span class="mono">${esc(t.trainNo)}</span> ${esc(t.trainName)}</td>
+                  <td class="mono">${esc(t.route || '-')}</td>
+                  <td class="num"><span class="pf-pill">PF ${esc(t.platform?.number || '-')}</span></td>
+                  <td class="num"><span class="mono">${esc(slot.scheduled || '-')}</span> ${delay > 0 ? `<span class="delay-pill late">${esc(delay)} min Late</span>` : `<span class="delay-pill ontime">On time</span>`}</td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>`;
+      } catch (err) {
+        errBox.textContent = err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // TAB 4: PNR Status
+    document.getElementById('pnrForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('pnrBtn');
+      const errBox = document.getElementById('pnrError');
+      errBox.textContent = '';
+      btn.disabled = true;
+      btn.textContent = 'Checking';
+      try {
+        const data = await postJson('/api/pnr', {
+          pnr: document.getElementById('pnrInput').value.trim(),
+          forceMock: document.getElementById('pnrMock').checked,
+        });
+        const p = data.pnr || {};
+        const passengers = Array.isArray(p.passengers) ? p.passengers : [];
+        const chartBadge = p.chartPrepared
+          ? '<span class="delay-pill ontime">Chart prepared</span>'
+          : '<span class="delay-pill rac">Chart not prepared</span>';
+
+        const paxRows = passengers.length
+          ? `<table>
+              <thead><tr><th>Passenger</th><th>Booking status</th><th>Current status</th><th>Coach / berth</th></tr></thead>
+              <tbody>
+                ${passengers.map((px) => {
+                  const st = String(px.currentStatus || px.status || '');
+                  const cls = /CNF|AVAIL/i.test(st) ? 'ontime' : /RAC/i.test(st) ? 'rac' : 'late';
+                  const seat = px.coach || px.berth ? [px.coach, px.berth].filter(Boolean).join(' / ') : 'TBA';
+                  return `<tr>
+                    <td class="mono">P${esc(px.number ?? '')}</td>
+                    <td class="mono">${esc(px.bookingStatus || '-')}</td>
+                    <td><span class="delay-pill ${cls}">${esc(st || '-')}</span></td>
+                    <td class="mono">${esc(seat)}</td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>`
+          : '<div class="muted">No passenger rows returned.</div>';
+
+        document.getElementById('pnrOutput').innerHTML = `
+          <div class="ts-stack">
+            <div class="ts-section">
+              <div class="ts-head">
+                <span class="ts-title">PNR <span class="mono">${esc(p.pnr || '')}</span> · ${esc(p.trainNumber || '')} ${esc(p.trainName || '')}</span>
+                ${chartBadge}
+              </div>
+              ${p.from && p.to ? `<div class="route-mini"><span class="route-mini-code">${esc(p.from)}</span><div class="route-mini-line"></div><span class="route-mini-code">${esc(p.to)}</span></div>` : ''}
+              <div class="kv-list" style="margin-bottom:12px;">
+                ${p.dateOfJourney ? `<div class="kv-row"><span class="kv-key">Journey date</span><span class="kv-val mono">${esc(p.dateOfJourney)}</span></div>` : ''}
+                ${p.class ? `<div class="kv-row"><span class="kv-key">Class</span><span class="kv-val mono">${esc(p.class)}</span></div>` : ''}
+                ${p.boardingPoint ? `<div class="kv-row"><span class="kv-key">Boarding</span><span class="kv-val mono">${esc(p.boardingPoint)}</span></div>` : ''}
+              </div>
+              ${paxRows}
+            </div>
+            <div class="ts-section">
+              <div class="ts-head"><span class="ts-title">Outlook</span></div>
+              ${renderSummaryCardsHtml(data.advice.summary)}
+            </div>
+          </div>`;
+      } catch (err) {
+        errBox.textContent = err.message;
+        document.getElementById('pnrOutput').innerHTML = `<div class="card muted" style="text-align:center;">${esc(err.message)}</div>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Check PNR';
+      }
+    });
+
+    (async () => {
+      try {
+        const cfgRes = await fetch('/api/auth/config');
+        const cfg = await cfgRes.json();
+        supabaseEnabled = Boolean(cfg.supabaseEnabled);
+        if (supabaseEnabled) {
+          try {
+            const settingsRes = await fetch(`${cfg.supabaseUrl}/auth/v1/settings`, {
+              headers: { apikey: cfg.supabaseAnonKey },
+            });
+            const settings = await settingsRes.json();
+            googleProviderEnabled = Boolean(settings?.external?.google);
+          } catch {
+            googleProviderEnabled = false;
+          }
+
+          if (!googleProviderEnabled) {
+            document.getElementById('googleOAuthBlock').classList.add('hidden');
+            document.getElementById('emailAuthWrap').classList.remove('hidden');
+          }
+
+          const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+          supabaseClient = createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+          const { data: sbData } = await supabaseClient.auth.getSession();
+          if (sbData?.session?.access_token) {
+            await exchangeSupabaseSession(sbData.session.access_token);
+            return;
+          }
+        } else {
+          document.getElementById('googleOAuthBlock').classList.add('hidden');
+          document.getElementById('emailAuthWrap').classList.remove('hidden');
+        }
+      } catch {
+        document.getElementById('emailAuthWrap').classList.remove('hidden');
+      }
+
+      try {
+        const res = await fetch('/api/auth/me');
+        const data = await res.json();
+        renderAuthState(data.user || null);
+      } catch {
+        renderAuthState(null);
+      }
+    })();
+  </script>
+</body>
+</html>

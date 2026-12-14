@@ -1,0 +1,15 @@
+{
+  "name": "indian-railways-pipedream-workflow",
+  "version": "1.0.0",
+  "description": "Indian Railways Live Status, Schedule & Seat Availability workflow with Groq AI summary, Gmail delivery, and corrected Pipedream guide.",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "demo": "node src/cli.mjs --train 17230 --from TVC --to SC --class 3A --quota GN",
+    "unslop": "node scripts/unslop-audit.mjs public/index.html",
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
