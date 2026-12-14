@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fetchRailwayBundle, getChartVacantBerths } from './railwayClient.mjs';
@@ -15,8 +16,10 @@ export class WatcherManager {
   constructor(config, options = {}) {
     this.config = config;
     this.deps = options.deps ?? {};
-    this.storePath =
-      options.storePath ?? path.join(path.dirname(config.outboxDir), 'data', 'watchers.json');
+    const defaultStore = process.env.VERCEL
+      ? path.join(os.tmpdir(), 'railpulse-data', 'watchers.json')
+      : path.join(path.dirname(config.outboxDir), 'data', 'watchers.json');
+    this.storePath = options.storePath ?? defaultStore;
     this.watchers = this.#load();
     this.timers = new Map();
   }
@@ -34,8 +37,12 @@ export class WatcherManager {
   }
 
   #save() {
-    fs.mkdirSync(path.dirname(this.storePath), { recursive: true });
-    fs.writeFileSync(this.storePath, JSON.stringify(this.watchers, null, 2), 'utf8');
+    try {
+      fs.mkdirSync(path.dirname(this.storePath), { recursive: true });
+      fs.writeFileSync(this.storePath, JSON.stringify(this.watchers, null, 2), 'utf8');
+    } catch {
+      // Ephemeral fallback on read-only serverless environments
+    }
   }
 
   list() {

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
@@ -10,7 +11,10 @@ const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
  */
 export class AuthManager {
   constructor(options = {}) {
-    const dataDir = options.dataDir ?? path.join(process.cwd(), 'data');
+    const defaultDir = process.env.VERCEL
+      ? path.join(os.tmpdir(), 'railpulse-data')
+      : path.join(process.cwd(), 'data');
+    const dataDir = options.dataDir ?? defaultDir;
     this.usersPath = options.usersPath ?? path.join(dataDir, 'users.json');
     this.secretPath = options.secretPath ?? path.join(dataDir, '.session-secret');
     this.secret = options.secret ?? this.#loadOrCreateSecret();
@@ -27,8 +31,12 @@ export class AuthManager {
       // fall through and regenerate
     }
     const generated = crypto.randomBytes(32).toString('hex');
-    fs.mkdirSync(path.dirname(this.secretPath), { recursive: true });
-    fs.writeFileSync(this.secretPath, generated, 'utf8');
+    try {
+      fs.mkdirSync(path.dirname(this.secretPath), { recursive: true });
+      fs.writeFileSync(this.secretPath, generated, 'utf8');
+    } catch {
+      // Read-only serverless filesystem fallback (set SESSION_SECRET env var in production)
+    }
     return generated;
   }
 
@@ -45,8 +53,12 @@ export class AuthManager {
   }
 
   #saveUsers() {
-    fs.mkdirSync(path.dirname(this.usersPath), { recursive: true });
-    fs.writeFileSync(this.usersPath, JSON.stringify(this.users, null, 2), 'utf8');
+    try {
+      fs.mkdirSync(path.dirname(this.usersPath), { recursive: true });
+      fs.writeFileSync(this.usersPath, JSON.stringify(this.users, null, 2), 'utf8');
+    } catch {
+      // Ephemeral fallback on read-only serverless environments
+    }
   }
 
   #hashPassword(password, salt) {

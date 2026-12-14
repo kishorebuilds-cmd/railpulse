@@ -38,6 +38,19 @@ function sendJson(res, statusCode, payload, extraHeaders = {}) {
 }
 
 function readJsonBody(req, limitBytes = 256 * 1024) {
+  if (req.body !== undefined) {
+    if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+      return Promise.resolve(req.body);
+    }
+    const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : String(req.body || '');
+    const trimmed = raw.trim();
+    if (!trimmed) return Promise.resolve({});
+    try {
+      return Promise.resolve(JSON.parse(trimmed));
+    } catch {
+      return Promise.reject(new Error('Invalid JSON payload'));
+    }
+  }
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];

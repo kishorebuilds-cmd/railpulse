@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 /**
@@ -56,6 +57,6 @@ export function loadConfig(cwd = process.cwd(), env = process.env) {
     supabaseUrl: get('SUPABASE_URL').replace(/\/$/, ''),
     supabaseAnonKey: get('SUPABASE_ANON_KEY'),
     port: Number.isFinite(port) && port > 0 ? port : 3000,
-    outboxDir: path.join(cwd, 'outbox'),
+    outboxDir: path.join(env.VERCEL ? path.join(os.tmpdir(), 'railpulse') : cwd, 'outbox'),
   };
 }
