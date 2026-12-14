@@ -337,7 +337,8 @@ export function sendViaGmailSmtp({ user, appPassword, to, subject, textBody, htm
       { host: 'smtp.gmail.com', port: 465, servername: 'smtp.gmail.com' },
       () => {}
     );
-    socket.setTimeout(15000);
+    if (typeof socket.setTimeout === 'function') socket.setTimeout(15000);
+    const hardTimer = setTimeout(() => finish(new Error('Gmail SMTP connection timed out')), 16000);
 
     let buffer = '';
     let step = 0;
@@ -346,6 +347,7 @@ export function sendViaGmailSmtp({ user, appPassword, to, subject, textBody, htm
     const finish = (err, info) => {
       if (settled) return;
       settled = true;
+      clearTimeout(hardTimer);
       socket.destroy();
       if (err) reject(err);
       else resolve(info);
@@ -432,16 +434,21 @@ export async function deliverEmail({ to, subject, body, htmlBody }, config, opti
     };
   }
 
-  fs.mkdirSync(config.outboxDir, { recursive: true });
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const filePath = path.join(config.outboxDir, `email-${stamp}.txt`);
-  const content = [
-    `To: ${recipient || '(not configured)'}`,
-    `Subject: ${subject}`,
-    '',
-    body,
-  ].join('\n');
-  fs.writeFileSync(filePath, content, 'utf8');
+  let filePath = null;
+  try {
+    fs.mkdirSync(config.outboxDir, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    filePath = path.join(config.outboxDir, `email-${stamp}.txt`);
+    const content = [
+      `To: ${recipient || '(not configured)'}`,
+      `Subject: ${subject}`,
+      '',
+      body,
+    ].join('\n');
+    fs.writeFileSync(filePath, content, 'utf8');
+  } catch {
+    filePath = null;
+  }
 
   return {
     mode: 'preview',

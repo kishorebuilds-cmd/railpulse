@@ -31,9 +31,14 @@ export function parseEnvFile(content) {
  */
 export function loadConfig(cwd = process.cwd(), env = process.env) {
   const envPath = path.join(cwd, '.env');
-  const fileValues = fs.existsSync(envPath)
-    ? parseEnvFile(fs.readFileSync(envPath, 'utf8'))
-    : {};
+  let fileValues = {};
+  try {
+    if (cwd && fs.existsSync(envPath)) {
+      fileValues = parseEnvFile(fs.readFileSync(envPath, 'utf8'));
+    }
+  } catch {
+    fileValues = {};
+  }
 
   const get = (key, fallback = '') => {
     const val = env[key] ?? fileValues[key];
