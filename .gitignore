@@ -2,3 +2,5 @@
 node_modules/
 outbox/
 data/
+.netlify
+railpulse-vercel.zip
